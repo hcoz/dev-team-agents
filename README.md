@@ -378,6 +378,7 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 | [settings/](settings/) | Settings snippet: default budgets, script allow rules, `additionalDirectories` |
 | [scripts/](scripts/) | `install.sh`, `uninstall.sh` |
 | [docs/](docs/) | [Design decisions](docs/design-decisions.md), [end-to-end validation notes](docs/e2e-dry-run-notes.md) |
+| [tests/](tests/) | Script tests: `run-state-tokens.sh` (token counting for budgets) |
 
 ## Contributing
 
@@ -386,6 +387,7 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 - Keep the core stack-agnostic. Knowledge about one stack belongs in [playbooks/](playbooks/), not in agent prompts.
 - When you change a design choice, update its entry in [docs/design-decisions.md](docs/design-decisions.md).
 - Check installer changes with `scripts/install.sh --dry-run` and `scripts/uninstall.sh --dry-run`.
+- Run `tests/run-state-tokens.sh` after changing `run-state.sh`. It checks token counting with jq and with python3 only.
 
 ## License
 

@@ -297,12 +297,13 @@ budget_check() {
   echo "soft: $soft"; echo "hard: $hard"; echo "level: $level"
 }
 
-# count_new TRANSCRIPT SEEN_FILE SINCE: sum the requests in TRANSCRIPT that SEEN_FILE does not list
-# and that started at or after epoch SINCE, and add their ids to SEEN_FILE.
+# count_new KIND TRANSCRIPT SEEN_FILE SINCE: sum the requests in TRANSCRIPT that SEEN_FILE does not
+# list and that started at or after epoch SINCE, and add their ids to SEEN_FILE. KIND is session or
+# subagent (see transcript_requests).
 # Prints: tokens <TAB> duration <TAB> model <TAB> requests.
 count_new() {
-  touch "$2"
-  transcript_requests "$1" | awk -F'\t' -v seen="$2" -v since="${3:-0}" '
+  touch "$3"
+  transcript_requests "$1" "$2" | awk -F'\t' -v seen="$3" -v since="${4:-0}" '
     BEGIN { while ((getline l < seen) > 0) done[l] = 1; close(seen) }
     !($1 in done) && $3 >= since {
       n++; model = $2
@@ -343,7 +344,7 @@ sync_orchestrator() {
   fi
   since=$(num_or_zero "$(cat "$run/.usage/started" 2>/dev/null || true)")
   # One seen file for all sessions: a resumed or forked session repeats the earlier message ids.
-  result=$(count_new "$transcript" "$run/.usage/orchestrator.seen" "$since")
+  result=$(count_new session "$transcript" "$run/.usage/orchestrator.seen" "$since")
   tokens=$(printf '%s' "$result" | cut -f1)
   model=$(printf '%s' "$result" | cut -f3)
   n=$(printf '%s' "$result" | cut -f4)
@@ -406,13 +407,19 @@ cmd_check() {
   budget_check "$state"
 }
 
-# Print one TSV line per API request: message id, model, first epoch, last epoch, in, cache write,
-# cache read, out. Transcripts repeat a request once per content block, so group by message id.
+# transcript_requests KIND TRANSCRIPT: print one TSV line per API request: message id, model, first
+# epoch, last epoch, in, cache write, cache read, out. Transcripts repeat a request once per content
+# block, so group by message id.
+# KIND session: the Orchestrator's own transcript; sidechain records are skipped, so subagent work
+#   is not counted twice if a transcript holds any.
+# KIND subagent: a subagent's own transcript (.../subagents/agent-<id>.jsonl), where every record is
+#   a sidechain record, so all of them count.
 transcript_requests() {
+  case "$1" in session|subagent) ;; *) die "transcript_requests: bad kind '$1'" ;; esac
   if command -v jq >/dev/null 2>&1; then
-    jq -rs '
+    jq -rs --arg kind "$1" '
       def epoch: sub("\\.[0-9]+"; "") | sub("Z$"; "Z") | fromdateiso8601;
-      [ .[] | select(.type == "assistant" and .isSidechain != true
+      [ .[] | select(.type == "assistant" and ($kind == "subagent" or .isSidechain != true)
                      and .message.id != null and .message.usage != null) ]
       | group_by(.message.id)[]
       | [ .[0].message.id,
@@ -423,20 +430,22 @@ transcript_requests() {
           (.[-1].message.usage.cache_creation_input_tokens // 0),
           (.[-1].message.usage.cache_read_input_tokens // 0),
           (map(.message.usage.output_tokens // 0) | max) ]
-      | @tsv' "$1"
+      | @tsv' "$2"
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -I - "$1" <<'PY'
+    python3 -I - "$1" "$2" <<'PY'
 import json, sys
 from datetime import datetime
+kind = sys.argv[1]
 reqs = {}
 order = []
-for line in open(sys.argv[1], encoding="utf-8"):
+for line in open(sys.argv[2], encoding="utf-8"):
     try:
         d = json.loads(line)
     except ValueError:
         continue
     m = d.get("message") or {}
-    if d.get("type") != "assistant" or d.get("isSidechain") or not m.get("id") or not m.get("usage"):
+    if d.get("type") != "assistant" or (kind != "subagent" and d.get("isSidechain")) \
+            or not m.get("id") or not m.get("usage"):
         continue
     ts = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
     r = reqs.get(m["id"])
@@ -474,7 +483,7 @@ cmd_usage() {
   ensure_budget_rows "$state"
   if [ -n "$transcript" ]; then
     local result
-    result=$(count_new "$transcript" "$seen_dir/$id.seen" 0)
+    result=$(count_new subagent "$transcript" "$seen_dir/$id.seen" 0)
     tokens=$(printf '%s' "$result" | cut -f1)
     duration=$(printf '%s' "$result" | cut -f2)
     model=$(printf '%s' "$result" | cut -f3)
