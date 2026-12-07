@@ -61,7 +61,7 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
    | Size | When | Flow |
    |---|---|---|
    | **S** | Bug fix or small change in 1–3 files; no new API, schema or dependency | §3 S |
-   | **M** | One feature in a known area, a few tasks | §3 M |
+   | **M** | One feature in a known area, at most 3 tasks | §3 M |
    | **L** | Cross-cutting, new component, unclear scope; **always** greenfield through M0 | §3 L / greenfield |
 
    Then run `run-state budget RUN_DIR <size>`. When the size changes, run it again with the new size.
@@ -72,11 +72,11 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
 
 **S.** Write the *Scope note* in `state.md` yourself: read narrowly (Grep, then at most a few files), name the change, the file(s), 1–3 testable acceptance criteria and what is out of scope. **Gate 1+2 "Scope"** → Developer `implement scope-note` → Tester `scope-note`, scope `full` (one call) → rework loop → **Gate 3** → merge → retro only if an agent reported a learning.
 
-**M.** Architect `design`, size M (it also writes `requirements.md`) → **Gate 1+2** → per task: Developer → Tester `targeted` → rework loop → Tester `full` → **Gate 3** → merge → retro.
+**M.** Architect `design`, size M (it also writes `requirements.md`) → **Gate 1+2** → tasks (below) → **Gate 3** → merge → retro.
 
 **L (brownfield, established).** BA → **Gate 1** → Architect `design` → **Gate 2** → tasks as in M → **Gate 3** → merge → retro.
 
-**Greenfield (first run, through M0).** BA (greenfield: product brief and stack constraints) → **Gate 1** → Architect `propose` → **Gate 0** (stack, plus consent to `git init` if needed) → resume the same Architect with `decide` and the owner's choice → set the profile `Status: planned` → `git init` and initial commit if approved (`git init`, then `git add -A` and `git commit -m "chore: initial commit"`, each in `PROJECT`; `.team/.gitignore` already excludes `runs/`), then `run-state exclude "$PROJECT"` and `run-state base RUN_DIR` → Architect `design` (writes `roadmap.md` and the M0 tasks) → **Gate 2** → tasks as in M → if a Developer reported that a profile command differs from the scaffold, Architect `profile-update` (`model: haiku`) with `WORKTREE` and the deviations → Tester `verify-profile` (instead of `full`) → **Gate 3** → merge → profile `verified` (§8) → retro.
+**Greenfield (first run, through M0).** BA (greenfield: product brief and stack constraints) → **Gate 1** → Architect `propose` → **Gate 0** (stack, plus consent to `git init` if needed) → resume the same Architect with `decide` and the owner's choice → set the profile `Status: planned` → `git init` and initial commit if approved (`git init`, then `git add -A` and `git commit -m "chore: initial commit"`, each in `PROJECT`; `.team/.gitignore` already excludes `runs/`), then `run-state exclude "$PROJECT"` and `run-state base RUN_DIR` → Architect `design` (writes `roadmap.md` and the M0 tasks) → **Gate 2** → tasks as in M → if a Developer reported that a profile command differs from the scaffold, Architect `profile-update` (`model: haiku`) with `WORKTREE` and the deviations → the last Tester call runs `verify-profile` (instead of `full`) → **Gate 3** → merge → profile `verified` (§8) → retro.
 
 **Milestone runs (M1, M2 …).** These run in established mode. The request is "milestone Mx" from `roadmap.md`. Pass its goal, its *Covers* list and the path of the requirements.md that defined the MVP as the request. Size it like any other run. Set *Milestone* in `state.md`, and the roadmap row to `in-progress` (`done` after merge).
 
@@ -84,9 +84,12 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
 
 - Take tasks in `tasks.md` table order. Set each one's *Status* as it moves: `in-progress` → `in-test` → `rework` → `done`.
 - **First task:** a fresh Developer. **Later tasks:** a fresh Developer with `START_FROM: <previous task's Head>`. After each Developer call, `run-state after` with `--task`, `--worktree`, `--base` and `--head` from its reply writes the *Code* row, reading the head from the worktree itself (§4). `code: head-mismatch` or `base-mismatch` (exit 4) → stop and ask the owner.
-- **Tester per task:** `targeted`, with that row's worktree, `BASE` and `HEAD`. Pass its worktree to `run-state after`: if the Tester committed tests, that updates the row's *Head*.
-- **Once all tasks pass:** one Tester call on the last row's worktree with `BASE` = *Run base*, `HEAD` = last head, scope `full` and `model: haiku` (greenfield M0: `verify-profile`, default model). With a single task, skip the targeted call and run `full` once on the default model.
-- **Fixes after `full`** always go to the last task's Developer, because its worktree holds the whole run. Count each round against the task the finding names.
+- **Test cadence** is the *Test cadence* line in `tasks.md`. With a single task it is always `end`.
+  - `per-task`: after each task, Tester `targeted` with that row's worktree, `BASE` and `HEAD`, and its rework loop, before the next task.
+  - `end`: no Tester call between tasks. Go on to the next task.
+  - Pass the Tester's worktree to `run-state after`: if it committed tests, that updates the row's *Head*.
+- **After the last task:** one Tester call on the last row's worktree with `BASE` = *Run base* and `HEAD` = last head. `per-task`: scope `full` on `model: haiku`. `end`: scope `end` (every task's ACs plus the full run) on the default model. Greenfield first milestone: `verify-profile` instead of the full run (`SCOPE: end + verify-profile` or `verify-profile`), default model.
+- **Fixes after `full` or `end`** always go to the last task's Developer, because its worktree holds the whole run. Count each round against the task the finding names.
 
 ## 4. Calling an agent
 

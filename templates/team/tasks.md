@@ -1,7 +1,11 @@
 # Tasks: <run-id>
 
 <!-- Owner: Architect. The Orchestrator updates only the Status column.
-     Each task fits in one Developer call and one Tester check. Table order = execution order. -->
+     Each task delivers one or more ACs end to end and fits in one Developer call. Table order = execution order.
+     Test cadence: end (S, M: one Tester call after the last task) or per-task (L; required for risky areas
+     or more than 3 tasks). -->
+
+Test cadence: end · per-task — <one-line reason>
 
 | ID | Title | Status | Depends on |
 |---|---|---|---|

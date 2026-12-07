@@ -67,9 +67,9 @@
 | Framework | | | |
 | Database | | | |
 | Package manager | | | |
-| Test tooling | | | |
+| Test tooling | <Base; E2E only for ACs <IDs>; Matrix only if required> | | |
 | Lint / format | | | |
-| CI | | | |
+| CI | <one workflow, or n/a: no remote with CI> | | |
 | Deployment target | | | |
 | Repo layout | | n/a | |
 

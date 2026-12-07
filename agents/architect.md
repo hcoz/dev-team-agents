@@ -66,13 +66,15 @@ Read `PROJECT/.team/project-profile.md` (if it exists), `PROJECT/.team/learnings
    - **New dependencies:** name each one with a version checked against an official source or the package registry, never from memory. Keep it to ~5 lookups for a design.
    - **New component with a new stack** (brownfield, for example a mobile app in a monorepo): fill in *Stack for a new component* following the `stack-selection` propose rules (2–3 options, the simplest first, a recommendation, checked versions). It is approved at Gate 2.
    - **Test strategy:** map every AC to a test level (unit, integration, e2e) and to the test files that will hold it.
-4. **Tasks** (`tasks.md`). Table order is execution order. Each task:
-   - fits in one Developer call and one Tester check (as a rough guide: one concern, at most ~5 files);
-   - lists *Covers* (R and AC IDs), *Files to touch* with what changes (mark new files `new`), *Entry points* as `path:symbol`, *Relevant tests* (existing and new), *Done when* tied to the ACs, and *Notes* with pitfalls from the profile's *Risky areas*.
+4. **Tasks** (`tasks.md`). Table order is execution order.
+   - **Cut by feature, not by layer.** Each task delivers one or more ACs end to end (storage, logic, interface and their tests together), so it works and can be tested on its own. Never one task per layer (model, then API, then UI, then tests). In a greenfield first milestone the scaffold goes into the first feature task.
+   - **Count by size:** S 1 task, M at most 3, L as needed. A task fits in one Developer call. It may touch more than ~5 files when they belong to one slice.
+   - Each task lists *Covers* (R and AC IDs), *Files to touch* with what changes (mark new files `new`), *Entry points* as `path:symbol`, *Relevant tests* (existing and new), *Done when* tied to the ACs, and *Notes* with pitfalls from the profile's *Risky areas*.
 
    Every AC is covered by at least one task. Use exact paths: the Developer starts from your list instead of exploring.
-5. **Greenfield, first design run** (after `decide`): also write `roadmap.md`. M0 is always the walking skeleton with the fixed scope from the template: scaffold the profile's layout, make every profile command work, CI, and one thin end-to-end slice. Slice the MVP into M1, M2 … (one milestone per run) and put the rest under *Later*. Write tasks **only for M0**. Later milestones get their own design run.
-6. **Size check.** If the design needs clearly more than the run's size allows (S: 1–3 files, no new API, schema or dependency; M: one feature in a known area, a few tasks), stop and return `NEEDS_HUMAN: upsize to M|L? <reason> Options: (a) upsize (b) cut scope to fit`.
+   - **Test cadence:** set it at the top of `tasks.md`, with a one-line reason. `end` (default for S and M): the Developer runs the targeted tests per task, and one Tester call after the last task covers every task. `per-task` (default for L): a Tester call after each task. `per-task` is required when a task touches a *Risky area* of the profile (migrations, auth, public API) or the run has more than 3 tasks.
+5. **Greenfield, first design run** (after `decide`): also write `roadmap.md`. M0 is always the walking skeleton with the fixed scope from the template: scaffold the profile's layout, make every profile command work (CI and E2E only where the profile lists them: tooling tiers in `stack-selection`), and one thin end-to-end slice. Slice the MVP into M1, M2 … (one milestone per run) and put the rest under *Later*. Write tasks **only for M0**. Later milestones get their own design run.
+6. **Size check.** If the design needs clearly more than the run's size allows (S: 1–3 files, no new API, schema or dependency; M: one feature in a known area, at most 3 tasks), stop and return `NEEDS_HUMAN: upsize to M|L? <reason> Options: (a) upsize (b) cut scope to fit`.
 
 ## Step `profile-update`
 

@@ -7,7 +7,7 @@
 | Task(s) | T1 |
 | Round | 0 (first test) · 1–3 (rework) |
 | Commits tested | `<base>..<head>` |
-| Scope | targeted · full suite |
+| Scope | targeted · full suite · end (all tasks + full suite) · verify-profile |
 | Verdict | pass · fail · blocked |
 
 ## Commands run

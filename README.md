@@ -203,7 +203,7 @@ The Orchestrator proposes a size, and you confirm or override it at the first ga
 | Size | Typical request | What runs | Gates |
 |---|---|---|---|
 | **S** | Bug fix or small change in 1–3 files; no new API, schema or dependency | The Orchestrator writes a scope note → Developer ⇄ Tester | Scope (1+2), 3 |
-| **M** | One feature in a known area, a few tasks | The Architect writes requirements and design in one step → Developer ⇄ Tester per task | 1+2, 3 |
+| **M** | One feature in a known area, at most 3 tasks | The Architect writes requirements and design in one step → one Developer per task → one Tester pass at the end (per task when a task touches a risky area) | 1+2, 3 |
 | **L** | Cross-cutting feature, new component, unclear scope; always greenfield through M0 | BA → Architect → Developer ⇄ Tester per task | 1, 2, 3 |
 
 An agent that finds the work bigger than its size asks you whether to upsize. The team never upsizes on its own.
@@ -231,7 +231,7 @@ flowchart TD
     SZ -- L --> BA[BA: requirements] --> G1{{Gate 1}} --> AL[Architect: design] --> G2{{Gate 2}}
     G12 --> DT
     G2 --> DT
-    DT[Developer ⇄ Tester per task<br/>max 3 rework rounds per task, 8 per run] --> F[Tester: full suite]
+    DT[Developer per task; Tester per task in L and risky runs, else once at the end<br/>max 3 rework rounds per task, 8 per run] --> F[Tester: full suite]
     F --> G3{{Gate 3: merge}} --> M[Merge locally, commit knowledge, retro]
 ```
 

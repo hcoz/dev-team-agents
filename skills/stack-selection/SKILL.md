@@ -16,13 +16,21 @@ Inputs from the Orchestrator: `PROJECT`, `RUN_DIR`, and a step: `propose` or `de
    - Option B trades something real against A, such as scalability, a different ecosystem or managed services. Add Option C only if it differs materially from both.
    - Prefer mainstream, actively maintained tools (a release in the last 12 months) and LTS runtimes.
    - Add no components the requirements do not need: no microservices, queues, Kubernetes or separate frontend apps unless a requirement calls for them.
+   - **Tooling tiers.** Each option includes only the tiers its requirements need:
+
+     | Tier | Contents | When |
+     |---|---|---|
+     | Base | Formatter and linter, type check where the language has one, one unit test runner | Always |
+     | E2E | One e2e or integration tool, **one** browser or runtime | Only if an AC cannot be proven at unit level: name those ACs |
+     | CI | One workflow running lint and tests | Only if the owner said the repo gets a remote with CI, or the run is L |
+     | Matrix | Several browsers, runtimes or OSes | Only if a requirement names them |
 4. **Check versions.** Never write a version from memory.
    - For the **recommended** option, check every component against an official source: release page, official docs or the package registry. For the other options, the major version is enough.
    - Budget: about **10 web lookups** in total. Official sources come first. Package-manager queries (`npm view <pkg> version`, `pip index versions <pkg>`, `go list -m -versions <mod>`) are cheaper and count as lookups too.
    - Record version, source URL and the date you checked. If a version cannot be verified, write `unverified` and say why.
 5. **Compare.** Fill in the *Comparison* table: requirement fit (by ID), owner familiarity, simplicity, hosting and running cost, ecosystem maturity, testability, and time to the walking skeleton. Use short words, not scores.
 6. **Recommend** one option. Say why in 2–4 lines, and name the condition that would change your recommendation.
-7. **Fill in *Recommended stack in detail*:** language and runtime, framework, database, package manager, test tooling, lint and format, CI, deployment target, repo layout.
+7. **Fill in *Recommended stack in detail*:** language and runtime, framework, database, package manager, test tooling (with its tiers), lint and format, CI (`n/a` if that tier is not needed), deployment target, repo layout.
 8. **Reply** using the hand-off format. In the summary, give the options in one line each and the recommendation. Status: `DONE`.
 
 ## Step `decide` (after Gate 0)

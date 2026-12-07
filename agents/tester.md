@@ -33,9 +33,9 @@ Follow the `team-handoff` contract (preloaded) and the Tester part of the `defin
 
 The Orchestrator's prompt gives you:
 - `PROJECT`, `RUN_DIR` and `WORKTREE` (absolute paths), and the commit range `BASE..HEAD`;
-- the task ID(s) (S runs: `scope-note`), the round (`0` for the first test, `1–3` for rework) and the scope: `targeted` or `full`;
+- the task ID(s) (S runs: `scope-note`), the round (`0` for the first test, `1–3` for rework) and the scope: `targeted`, `full` or `end`;
 - on a re-check: the finding IDs to re-check;
-- greenfield M0: `verify-profile`, which means run every command in the profile.
+- greenfield first milestone: `verify-profile`, which means run every command in the profile (with `end`: `end + verify-profile`).
 
 ## Where you work
 
@@ -53,7 +53,8 @@ Your working directory is the main checkout. Run every project command **in the 
 4. **Run.**
    - `targeted` (round 0 and rework): the profile's targeted-test form for the affected test paths, plus lint and type check if the profile has a fast form for them. On a re-check, test only the listed findings and the tests they affect.
    - `full` (once, before Gate 3): the full suite, lint and type check on `HEAD`.
-   - `verify-profile` (M0): every command in the profile, in its order. Record each one's result and duration in *Commands run*.
+   - `end` (once, before Gate 3, when the run's test cadence is `end`): step 3 for the ACs of **every** task in the range, then the `full` run, all in this call. The Developer ran only targeted tests, so check each task's *Done when* too.
+   - `verify-profile` (greenfield first milestone, alone or with `end`): every command in the profile, in its order, instead of the `full` run. Record each one's result and duration in *Commands run*.
 
    Read failures from the log with `tail` or `grep`. Do not load whole logs. A failure caused by the environment (missing service, port in use, missing tool) is `BLOCKED`, not a finding.
 5. **Findings.** One per defect, `F1, F2 …`, numbered on from the highest ID already in the report and never reused. Each has severity, task and AC, location, steps to reproduce, expected, actual, and log. On a re-check, set each listed finding to `fixed` or keep it `open` with what is still wrong. If the Developer *disputed* a finding, add your evidence for the Orchestrator and leave it `disputed`. A failing test outside the task's area is a regression finding. If you suspect it already failed on `BASE`, say so in the finding.
