@@ -6,8 +6,8 @@
 #
 # Builds a throwaway Claude config dir and a git project with a Developer worktree, creates a run from
 # the real templates, and checks each command on it: one row per fact, idempotent repeats, a bad
-# worktree path, a head mismatch, a first-task base mismatch, the hard-budget stop, and the status
-# summary after a full sequence.
+# worktree path, a head mismatch, a first-task base mismatch, the hard-budget stop, the status
+# summary after a full sequence, and the Plan gate of greenfield M.
 # Exit code 0 when every check passes. Works with macOS bash 3.2.
 
 set -u
@@ -167,6 +167,18 @@ out=$(rs after "$RUN2" "$DEV" developer "implement T1" 0 DONE --task T1 --worktr
 check "base mismatch exits 4" 4 "$rc"
 contains "base mismatch is reported" "base-mismatch" "$out"
 check "base mismatch writes no Code row" 0 "$(rows "$RUN2/state.md" "## Code" "Task")"
+
+echo "gate plan (greenfield M)"
+sed "s/<project name>/project/g" "$REPO/templates/team/stack-decision.md" > "$PROJECT/.team/stack-decision.md"
+rs files "$RUN2" requirements design >/dev/null
+out=$(rs gate "$RUN2" plan changed "use alternative B")
+contains "plan approves all three documents" "approved docs: [ requirements.md design.md stack-decision.md ]" "$out"
+check "Plan row added" changed "$(cellof "$RUN2/state.md" "## Gates" "Plan" 2)"
+check "Plan row notes" "use alternative B" "$(cellof "$RUN2/state.md" "## Gates" "Plan" 4)"
+check "gate 0 merged into Plan" "merged into Plan" "$(cellof "$RUN2/state.md" "## Gates" "0 Stack" 2)"
+check "gate 2 merged into Plan" "merged into Plan" "$(cellof "$RUN2/state.md" "## Gates" "2 Design" 2)"
+check "gate 3 still pending" pending "$(cellof "$RUN2/state.md" "## Gates" "3 Merge" 2)"
+check "stack decision approved" "| Status | approved |" "$(grep -m1 '^| Status |' "$PROJECT/.team/stack-decision.md")"
 
 if [ "$FAILS" -gt 0 ]; then echo "$FAILS check(s) failed"; exit 1; fi
 echo "all checks passed"

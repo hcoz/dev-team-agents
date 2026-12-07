@@ -1,6 +1,6 @@
 ---
 name: stack-selection
-description: Propose a tech stack for a new (greenfield) project - 2-3 options justified against the approved requirements, one recommendation, every version checked against official sources - and write .team/stack-decision.md. After the owner decides at Gate 0, record the decision and derive the planned project-profile.md. Use as the Architect in a greenfield run.
+description: Propose a tech stack for a new (greenfield) project - 2-3 options justified against the requirements, one recommendation, every version checked against official sources - and write .team/stack-decision.md. After the owner decides at Gate 0, record the decision and derive the planned project-profile.md. Has a compact form for the Architect's plan step in greenfield M runs. Use as the Architect in a greenfield run.
 ---
 
 # Stack selection
@@ -32,6 +32,14 @@ Inputs from the Orchestrator: `PROJECT`, `RUN_DIR`, and a step: `propose` or `de
 6. **Recommend** one option. Say why in 2–4 lines, and name the condition that would change your recommendation.
 7. **Fill in *Recommended stack in detail*:** language and runtime, framework, database, package manager, test tooling (with its tiers), lint and format, CI (`n/a` if that tier is not needed), deployment target, repo layout.
 8. **Reply** using the hand-off format. In the summary, give the options in one line each and the recommendation. Status: `DONE`.
+
+## Compact form (step `plan`, greenfield M)
+
+Greenfield M has no Gate 0: the owner approves the stack at Gate Plan, together with the requirements and the design. Follow step `propose` with these changes:
+- **Drivers** come from the `requirements.md` you just wrote in the same call (not yet approved) and the intake answers.
+- **Options:** the recommended option in full (*Recommended stack in detail*, every version checked), and at most two alternatives in one line each, major versions only. Keep *Comparison* to the rows that differ.
+- **Budget:** about **5 lookups** in total.
+- **Decision:** fill it in with the recommended option, marked `pending Gate Plan`. The Orchestrator sets `Status: approved` at the gate. If the owner picks an alternative, you are resumed with `replan`.
 
 ## Step `decide` (after Gate 0)
 

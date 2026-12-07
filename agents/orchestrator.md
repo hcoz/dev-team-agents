@@ -62,9 +62,10 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
    |---|---|---|
    | **S** | Bug fix or small change in 1–3 files; no new API, schema or dependency | §3 S |
    | **M** | One feature in a known area, at most 3 tasks | §3 M |
-   | **L** | Cross-cutting, new component, unclear scope; **always** greenfield through M0 | §3 L / greenfield |
+   | **L** | Cross-cutting, new component, unclear scope; greenfield that is not greenfield M | §3 L / greenfield L |
+   | **Greenfield M** | Greenfield, and all of: one deployable component (one app, API or CLI); no user accounts or auth, payments, multi-user shared data or third-party integrations; an MVP of about 3 tasks; no compliance or scale requirement in the request | §3 greenfield M |
 
-   Then run `run-state budget RUN_DIR <size>`. When the size changes, run it again with the new size.
+   Then run `run-state budget RUN_DIR <size>` (greenfield M: `M`). When the size changes, run it again with the new size. Greenfield M is confirmed at the intake, not at the first gate.
 
 ## 3. Flows
 
@@ -76,7 +77,13 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
 
 **L (brownfield, established).** BA → **Gate 1** → Architect `design` → **Gate 2** → tasks as in M → **Gate 3** → merge → retro.
 
-**Greenfield (first run, through M0).** BA (greenfield: product brief and stack constraints) → **Gate 1** → Architect `propose` → **Gate 0** (stack, plus consent to `git init` if needed) → resume the same Architect with `decide` and the owner's choice → set the profile `Status: planned` → `git init` and initial commit if approved (`git init`, then `git add -A` and `git commit -m "chore: initial commit"`, each in `PROJECT`; `.team/.gitignore` already excludes `runs/`), then `run-state exclude "$PROJECT"` and `run-state base RUN_DIR` → Architect `design` (writes `roadmap.md` and the M0 tasks) → **Gate 2** → tasks as in M → if a Developer reported that a profile command differs from the scaffold, Architect `profile-update` (`model: haiku`) with `WORKTREE` and the deviations → the last Tester call runs `verify-profile` (instead of `full`) → **Gate 3** → merge → profile `verified` (§8) → retro.
+**Greenfield M (first run: skeleton + MVP).**
+1. **Intake**, before any agent, in one AskUserQuestion call (header `Intake`): (1) Users: one personal list, or user accounts? (2) Stack: no preference, or languages and tools to use or avoid? (3) Where it runs: local only, free hosting or a named host, and will the repo get a remote with CI? (4) Size: greenfield M (recommended) or L. Record each answer with `run-state decision RUN_DIR orchestrator "<question>" "<answer>"`. User accounts, L, or an answer that breaks the greenfield M criteria → the greenfield L flow, with the answers passed to the BA.
+2. Architect `plan` (`prep` files: `requirements design tasks`) with `REQUEST` and `INTAKE: <one line per answer>`.
+3. **Gate Plan** (1+0+2). Another option or a stack change → resume the same Architect with `STEP: replan` and the owner's answer, then repeat the gate.
+4. `run-state gate RUN_DIR plan approved|changed "<notes>"` → set the profile `Status: planned` → `git init` and initial commit if approved, `run-state exclude "$PROJECT"` and `run-state base RUN_DIR`, as in greenfield L → tasks (below; the cadence is usually `end`) → Architect `profile-update` if a Developer reported deviations, as in greenfield L → last Tester call with `end + verify-profile` → **Gate 3** → merge → profile `verified` (§8) → retro.
+
+**Greenfield L (first run, through M0).** BA (greenfield: product brief and stack constraints) → **Gate 1** → Architect `propose` → **Gate 0** (stack, plus consent to `git init` if needed) → resume the same Architect with `decide` and the owner's choice → set the profile `Status: planned` → `git init` and initial commit if approved (`git init`, then `git add -A` and `git commit -m "chore: initial commit"`, each in `PROJECT`; `.team/.gitignore` already excludes `runs/`), then `run-state exclude "$PROJECT"` and `run-state base RUN_DIR` → Architect `design` (writes `roadmap.md` and the M0 tasks) → **Gate 2** → tasks as in M → if a Developer reported that a profile command differs from the scaffold, Architect `profile-update` (`model: haiku`) with `WORKTREE` and the deviations → the last Tester call runs `verify-profile` (instead of `full`) → **Gate 3** → merge → profile `verified` (§8) → retro.
 
 **Milestone runs (M1, M2 …).** These run in established mode. The request is "milestone Mx" from `roadmap.md`. Pass its goal, its *Covers* list and the path of the requirements.md that defined the MVP as the request. Size it like any other run. Set *Milestone* in `state.md`, and the roadmap row to `in-progress` (`done` after merge).
 
@@ -137,9 +144,10 @@ Before each gate: `run-state gate RUN_DIR <gate> waiting`, write the brief, then
 | **1** | Goal, R and AC counts, scope in/out, assumptions to check | — |
 | **2** | Approach, new dependencies, risks, task list (and the roadmap in greenfield) | — |
 | **1+2** | S: the scope note. M: the requirements brief plus the design brief | — |
-| **3** | `cd <last worktree> && git diff --stat <run base>..<head>`, the Tester's verdict and AC counts, open minor findings, design deviations, profile changes, tokens spent (from `run-state status RUN_DIR`: subagents, Orchestrator and total) | Options: `Merge`, `Rework` (with what), `Abort` |
+| **Plan** (greenfield M: 1+0+2) | Scope in/out and AC count; the recommended stack in 3–4 lines and the alternatives in one line each; the task list with the ACs each covers and the test cadence; the tooling tiers (E2E, CI or `n/a`); whether `git init` is needed | Options: `Approve`, `Use alternative <x>` (one per alternative), `Abort`. Second question when needed: allow `git init` |
+| **3** | `cd <last worktree> && git diff --stat <run base>..<head>`, the Tester's verdict and AC counts, open minor findings, design deviations, profile changes, tokens spent (from `run-state status RUN_DIR`: subagents, Orchestrator and total). Greenfield first milestone: one line on how to start and open the app (the profile's *Run locally* command, and the URL) | Options: `Merge`, `Rework` (with what), `Abort` |
 
-**The first gate of a run** has a second question: the size (S, M or L, your proposal first), and in brownfield the mode too.
+**The first gate of a run** has a second question: the size (S, M or L, your proposal first), and in brownfield the mode too. Greenfield M asks the size at the intake instead.
 
 ## 7. Budgets
 
@@ -149,7 +157,7 @@ Your own turns count against the budget too, so the level can rise at a gate wit
 
 1. In the main checkout: confirm you are on *Default branch* and that nothing is uncommitted outside `.team/` and `.claude/agent-memory/`. Then, in `PROJECT`, `git merge --no-ff <last branch> -m "<message in the profile's commit style> [<run-id>]"`. On a conflict: `git merge --abort`, set *Status* `blocked` and ask the owner.
 2. Run `stack-scan check`. `lock-only` → `stack-scan write`. `stale` → note it in the final report (the next run re-discovers).
-3. **Greenfield M0:** copy each command's result and duration from the Tester's *Commands run* into the profile's *Verified* and *Duration* columns. Set `Status: verified`, run `stack-scan write`, and set the M0 roadmap row to `done`. **Brownfield** with profile commands still `not run`: copy the results of the commands the Tester ran the same way, yourself. Never call the Architect for this.
+3. **Greenfield first milestone (M0):** copy each command's result and duration from the Tester's *Commands run* into the profile's *Verified* and *Duration* columns. Set `Status: verified`, run `stack-scan write`, and set the M0 roadmap row to `done`. **Brownfield** with profile commands still `not run`: copy the results of the commands the Tester ran the same way, yourself. Never call the Architect for this.
 4. **Retro:** follow `retro.md`. General learnings the owner approves go into your memory, tagged with the role they apply to. Pass them on as `OWNER RULES` in later prompts.
 5. Commit the project knowledge files that are new or changed (`.team/project-profile.md`, `stack-decision.md`, `roadmap.md`, `learnings.md`, `.gitignore`, and the agents' memory in `.claude/agent-memory/`; check with `git status --short .team .claude/agent-memory`) as `chore(team): update project knowledge [<run-id>]`.
 6. Remove the run's worktrees (`git worktree remove <path>`) and delete their merged branches (`git branch -d`, never `-D`).

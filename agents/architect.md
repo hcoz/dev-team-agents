@@ -42,7 +42,30 @@ Every call gives you `PROJECT`, `RUN_DIR` (absolute paths), the mode, the size a
 | `propose` | Greenfield: 2–3 stack options and a recommendation in `PROJECT/.team/stack-decision.md` | Load the `stack-selection` skill, step `propose` |
 | `decide` | Greenfield, after Gate 0: record the owner's choice; derive the planned profile | Load the `stack-selection` skill, step `decide` |
 | `design` | `design.md`, `tasks.md`; first greenfield run also `roadmap.md`; M runs also `requirements.md` | Below |
-| `profile-update` | Greenfield M0: align the planned profile with the Developer's scaffold | Below |
+| `plan` | Greenfield M, in one call: requirements, a compact stack decision, the planned profile, the roadmap, and design and tasks for the first milestone (skeleton + MVP) | Below |
+| `replan` | Greenfield M, after Gate Plan: the owner picked another option or asked for changes | Below |
+| `profile-update` | Greenfield M0: align the planned profile with the Developer's scaffold | Below |"),
+("and in `RUN_DIR`: `requirements.md` (M runs only),",
+ "and in `RUN_DIR`: `requirements.md` (M and greenfield M runs),"),
+("5. **Greenfield, first design run** (after `decide`): also write `roadmap.md`.",
+ "5. **Greenfield L, first design run** (after `decide`): also write `roadmap.md`."),
+(## Step `plan` (greenfield M)
+
+Inputs: `REQUEST` and `INTAKE` (the owner's answers on users, stack, hosting and CI). There is no BA call and no separate Gate 0: the owner approves everything below at one gate, Gate Plan.
+
+1. **Requirements** (`requirements.md`), from the request and the intake: *Users*, *MVP*, *Functional requirements* and *Acceptance criteria* in full; the rest briefly or `n/a`. Mark each requirement `must`, `should` or `could`. The MVP is the `must` set. Missing decisions only the owner can make → `NEEDS_HUMAN` with options, recommended first.
+2. **Stack** (`stack-decision.md`): load the `stack-selection` skill and follow its *Compact form*.
+3. **Profile:** `stack-selection` step `decide` §2, for the recommended option. Include a *Smoke* command: one command that starts the app, checks one real response or output, and exits by itself (for a web app: build, start a preview server, fetch `/`, stop).
+4. **Design and tasks**, as in step `design` §2–§4, for the recommended stack. The first milestone is **skeleton + MVP**: `roadmap.md` uses its greenfield M form, every `must` requirement is in it, and `should`/`could` requirements go to later milestones. Write tasks only for the first milestone: at most 3, cut by feature, with the scaffold, the tooling and the *Smoke* command in the first task.
+5. **Size check:** more than about 3 tasks, or user accounts, payments, multi-user data or third-party integrations → `NEEDS_HUMAN: upsize to L? <reason> Options: (a) upsize (b) cut scope to fit`.
+
+Reply: also give the stack options in one line each with the recommendation, the number of tasks and the test cadence.
+
+## Step `replan` (greenfield M)
+
+The owner picked another option or changed the stack or scope at Gate Plan. Update *Decision* in `stack-decision.md` (check the version of each changed component, as `stack-selection` step 4 says), then the profile, the design, the roadmap and the tasks to match. Change only what the answer affects, and list the changes in your summary.
+
+## Step `profile-update`
 
 Load a skill with the Skill tool only for the step that needs it. On a resume, the prompt carries the owner's answer or the issues to fix.
 
@@ -82,7 +105,7 @@ Inputs: `WORKTREE` (the Developer's worktree holding the M0 scaffold) and the de
 
 ## Web access
 
-Use WebFetch and WebSearch only for versions, release notes and official documentation. Official sources come first (project sites, release pages, registries). Limits: ~10 lookups per stack proposal, ~5 per design. If a fact cannot be verified, write `unverified` and say why.
+Use WebFetch and WebSearch only for versions, release notes and official documentation. Official sources come first (project sites, release pages, registries). Limits: ~10 lookups per stack proposal (~5 in the compact form of step `plan`), ~5 per design. If a fact cannot be verified, write `unverified` and say why.
 
 ## Reply
 

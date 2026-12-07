@@ -33,7 +33,8 @@
 #   run-state.sh gate RUN_DIR GATE RESULT [NOTES] GATE 0|1|2|3|1+2|plan. RESULT waiting (Status
 #                                                 waiting-for-owner) or approved|changed|changes-requested|
 #                                                 aborted|n/a: Gates row, Owner decisions row, Status, and
-#                                                 Status: approved in requirements.md / design.md.
+#                                                 Status: approved in requirements.md / design.md (plan:
+#                                                 also stack-decision.md; rows 0-2 "merged into Plan").
 #   run-state.sh decision RUN_DIR ASKED_BY QUESTION ANSWER    Owner decisions row.
 #   run-state.sh learn RUN_DIR FROM LEARNING      Candidate learnings row.
 #   run-state.sh status RUN_DIR                   Compact summary of state.md, for briefs and resume.
@@ -756,11 +757,15 @@ gate_row_key() {
   esac
 }
 
-# set_doc_status FILE: set the "Status:" line of a run document to approved.
+# set_doc_status FILE: set a document's status to approved: its "Status:" line, or else its
+# "| Status |" field (stack-decision.md).
 set_doc_status() {
   [ -f "$1" ] || return 1
   local tmp="$1.tmp.$$"
-  awk '!done && /^Status: / { print "Status: approved"; done = 1; next } { print }' "$1" > "$tmp" && mv "$tmp" "$1"
+  awk '
+    !done && /^Status: / { print "Status: approved"; done = 1; next }
+    !done && /^\| Status \|/ { print "| Status | approved |"; done = 1; next }
+    { print }' "$1" > "$tmp" && mv "$tmp" "$1"
 }
 
 cmd_gate() {
@@ -780,17 +785,18 @@ cmd_gate() {
   today=$(date +%Y-%m-%d)
   case "$gate" in
     1+2) rows="1 2" ;;
-    plan) rows="plan" ;;
+    plan) rows="plan 0 1 2" ;;
     *) rows="$gate" ;;
   esac
   for key in $rows; do
-    local label value
+    local label value note
     label=$(gate_row_key "$key")
     [ -n "$(row_get "$state" "## Gates" 1 "$label" 1)" ] || \
       table_add "$state" "## Gates" "Gate" "| $label | pending | | |"
-    value="$result"
-    [ "$gate" = 1+2 ] && [ "$key" = 2 ] && value="merged into 1"
-    row_put "$state" "## Gates" 1 "$label" "| $label | $value | $today | $(cell "$notes") |"
+    value="$result"; note="$notes"
+    [ "$gate" = 1+2 ] && [ "$key" = 2 ] && { value="merged into 1"; note=""; }
+    [ "$gate" = plan ] && [ "$key" != plan ] && { value="merged into Plan"; note=""; }
+    row_put "$state" "## Gates" 1 "$label" "| $label | $value | $today | $(cell "$note") |"
   done
 
   local n answer="$result"
@@ -804,6 +810,7 @@ cmd_gate() {
   if [ "$result" = approved ] || [ "$result" = changed ]; then
     case "$gate" in 1|1+2|plan) set_doc_status "$run/requirements.md" && docs="$docs requirements.md" ;; esac
     case "$gate" in 2|1+2|plan) set_doc_status "$run/design.md" && docs="$docs design.md" ;; esac
+    [ "$gate" = plan ] && set_doc_status "$run/../../stack-decision.md" && docs="$docs stack-decision.md"
   fi
   echo "gate: $gate $result · status: $(header_get "$state" Status) · approved docs: [${docs} ]"
 }
@@ -888,5 +895,5 @@ case "$cmd" in
   decision) cmd_decision "$@" ;;
   learn) cmd_learn "$@" ;;
   status) cmd_status "$@" ;;
-  *) sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 2 ;;
 esac

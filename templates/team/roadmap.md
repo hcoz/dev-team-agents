@@ -5,7 +5,7 @@
 
 | ID | Goal | Covers | Status | Run |
 |---|---|---|---|---|
-| M0 | Walking skeleton | R<…> (one thin slice) | planned | |
+| M0 | Walking skeleton (greenfield M: skeleton + MVP) | R<…> (one thin slice; greenfield M: every `must`) | planned | |
 | M1 | <…> | R<…> | planned | |
 
 Status values: `planned` · `in-progress` · `done` · `dropped`
@@ -22,6 +22,15 @@ Status values: `planned` · `in-progress` · `done` · `dropped`
 - **CI:** <pipeline runs lint and tests on every push; or n/a: no remote with CI>
 - **Thin slice:** <one end-to-end path through every layer, e.g. "GET /health reads from the database">
 - **Exit criteria:** every command in the profile passes locally (and in CI when there is one); the Tester has verified them
+
+## M0: Skeleton + MVP (greenfield M)
+
+<!-- Greenfield M only, instead of the walking skeleton above: keep one of the two M0 sections. -->
+
+- **Scaffold and tooling:** as in the walking skeleton (Base tier; E2E and CI only if the profile lists them)
+- **MVP:** every `must` requirement, as vertical slices: R<…>
+- **Exit criteria:** every command in the profile passes, every MVP AC passes, and the profile's *Smoke* command
+  passes
 
 ## M1: <goal>
 

@@ -39,7 +39,8 @@
 
 ## Gates
 
-<!-- S and M runs: record the merged Gate 1+2 on row 1 and write "merged into 1" on row 2. -->
+<!-- Written by run-state.sh gate. S and M runs: Gate 1+2 goes on row 1, and row 2 says "merged into 1".
+     Greenfield M: run-state adds a Plan row (Gate 1+0+2), and rows 0–2 say "merged into Plan". -->
 
 | Gate | Result | Date | Notes |
 |---|---|---|---|

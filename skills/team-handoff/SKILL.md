@@ -26,10 +26,11 @@ Every role follows this contract. State lives in files, not in conversation: if 
 
 | Role · step | Runs in | Reads | Writes (owns) | Reply must also state |
 |---|---|---|---|---|
-| **Orchestrator** | every run | request, `.team/` files as a step needs them, Agent results | `state.md` (incl. the S-run scope note) and `learnings.md` (sole writer); `Status` columns of `tasks.md` and `roadmap.md`; the `Status` line of `requirements.md` and `design.md` at their gate; in `project-profile.md` only `Status`, the fingerprint block, *Promoted rules* and (after M0) the *Verified*/*Duration* columns; run folder; `git init` and merge after approval | (talks to the human) |
+| **Orchestrator** | every run | request, `.team/` files as a step needs them, Agent results | `state.md` (incl. the S-run scope note) and `learnings.md` (sole writer); `Status` columns of `tasks.md` and `roadmap.md`; the `Status` line of `requirements.md` and `design.md` at their gate (and of `stack-decision.md` at Gate Plan, through `run-state gate`); in `project-profile.md` only `Status`, the fingerprint block, *Promoted rules* and (after M0) the *Verified*/*Duration* columns; run folder; `git init` and merge after approval | (talks to the human) |
 | **BA** | L | request (in prompt), profile, learnings | `requirements.md` | open questions, as `NEEDS_HUMAN` |
 | **Architect · discover** | brownfield, missing or stale profile | repo (read only), playbooks | `project-profile.md` | profile commands that failed |
 | **Architect · stack proposal** | greenfield | `requirements.md`, playbooks, official docs | `stack-decision.md` | recommended option |
+| **Architect · plan** | greenfield M | request, intake answers, playbooks, official docs | `requirements.md`, `stack-decision.md`, `project-profile.md`, `roadmap.md`, `design.md`, `tasks.md` | stack options and recommendation, task count, test cadence |
 | **Architect · profile-update** | greenfield M0, when the scaffold differs from the planned profile | the Developer's worktree, reported deviations | `project-profile.md` | old → new per change |
 | **Architect · design** | M, L | L: `requirements.md`; M: request; profile, learnings | `design.md`, `tasks.md`; greenfield: `roadmap.md`; M: also `requirements.md` | requirement issues, if any |
 | **Developer** | S, M, L | its task in `tasks.md` (S: scope note in `state.md`), `design.md`, profile, learnings; on rework: `test-report.md`; optional `START_FROM` commit | code and commits in its worktree | worktree path, branch, head commit; per finding ID: fixed or disputed |
