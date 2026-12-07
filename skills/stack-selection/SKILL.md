@@ -1,6 +1,6 @@
 ---
 name: stack-selection
-description: Propose a tech stack for a new (greenfield) project - 2-3 options justified against the approved requirements, one recommendation, every version checked against official sources - and write .team/stack-decision.md. After the owner decides at Gate 0, record the decision and derive the planned project-profile.md. Use as the Architect in a greenfield run.
+description: Propose a tech stack for a new (greenfield) project - 2-3 options justified against the requirements, one recommendation, every version checked against official sources - and write .team/stack-decision.md. After the owner decides at Gate 0, record the decision and derive the planned project-profile.md. Has a compact form for the Architect's plan step in greenfield M runs. Use as the Architect in a greenfield run.
 ---
 
 # Stack selection
@@ -16,14 +16,30 @@ Inputs from the Orchestrator: `PROJECT`, `RUN_DIR`, and a step: `propose` or `de
    - Option B trades something real against A, such as scalability, a different ecosystem or managed services. Add Option C only if it differs materially from both.
    - Prefer mainstream, actively maintained tools (a release in the last 12 months) and LTS runtimes.
    - Add no components the requirements do not need: no microservices, queues, Kubernetes or separate frontend apps unless a requirement calls for them.
+   - **Tooling tiers.** Each option includes only the tiers its requirements need:
+
+     | Tier | Contents | When |
+     |---|---|---|
+     | Base | Formatter and linter, type check where the language has one, one unit test runner | Always |
+     | E2E | One e2e or integration tool, **one** browser or runtime | Only if an AC cannot be proven at unit level: name those ACs |
+     | CI | One workflow running lint and tests | Only if the owner said the repo gets a remote with CI, or the run is L |
+     | Matrix | Several browsers, runtimes or OSes | Only if a requirement names them |
 4. **Check versions.** Never write a version from memory.
    - For the **recommended** option, check every component against an official source: release page, official docs or the package registry. For the other options, the major version is enough.
    - Budget: about **10 web lookups** in total. Official sources come first. Package-manager queries (`npm view <pkg> version`, `pip index versions <pkg>`, `go list -m -versions <mod>`) are cheaper and count as lookups too.
    - Record version, source URL and the date you checked. If a version cannot be verified, write `unverified` and say why.
 5. **Compare.** Fill in the *Comparison* table: requirement fit (by ID), owner familiarity, simplicity, hosting and running cost, ecosystem maturity, testability, and time to the walking skeleton. Use short words, not scores.
 6. **Recommend** one option. Say why in 2–4 lines, and name the condition that would change your recommendation.
-7. **Fill in *Recommended stack in detail*:** language and runtime, framework, database, package manager, test tooling, lint and format, CI, deployment target, repo layout.
+7. **Fill in *Recommended stack in detail*:** language and runtime, framework, database, package manager, test tooling (with its tiers), lint and format, CI (`n/a` if that tier is not needed), deployment target, repo layout.
 8. **Reply** using the hand-off format. In the summary, give the options in one line each and the recommendation. Status: `DONE`.
+
+## Compact form (step `plan`, greenfield M)
+
+Greenfield M has no Gate 0: the owner approves the stack at Gate Plan, together with the requirements and the design. Follow step `propose` with these changes:
+- **Drivers** come from the `requirements.md` you just wrote in the same call (not yet approved) and the intake answers.
+- **Options:** the recommended option in full (*Recommended stack in detail*, every version checked), and at most two alternatives in one line each, major versions only. Keep *Comparison* to the rows that differ.
+- **Budget:** about **5 lookups** in total.
+- **Decision:** fill it in with the recommended option, marked `pending Gate Plan`. The Orchestrator sets `Status: approved` at the gate. If the owner picks an alternative, you are resumed with `replan`.
 
 ## Step `decide` (after Gate 0)
 

@@ -39,6 +39,7 @@
 | Install | `<…>` | `.` | yes <date> · failed · not run | | |
 | Build | | | | | |
 | Run locally | | | | | |
+| Smoke | `<starts the app, checks one real response or output, exits by itself>` | | | | |
 | Lint | | | | | |
 | Format check | | | | | |
 | Format fix | | | | | |

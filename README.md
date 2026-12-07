@@ -203,8 +203,9 @@ The Orchestrator proposes a size, and you confirm or override it at the first ga
 | Size | Typical request | What runs | Gates |
 |---|---|---|---|
 | **S** | Bug fix or small change in 1–3 files; no new API, schema or dependency | The Orchestrator writes a scope note → Developer ⇄ Tester | Scope (1+2), 3 |
-| **M** | One feature in a known area, a few tasks | The Architect writes requirements and design in one step → Developer ⇄ Tester per task | 1+2, 3 |
-| **L** | Cross-cutting feature, new component, unclear scope; always greenfield through M0 | BA → Architect → Developer ⇄ Tester per task | 1, 2, 3 |
+| **M** | One feature in a known area, at most 3 tasks | The Architect writes requirements and design in one step → one Developer per task → one Tester pass at the end (per task when a task touches a risky area) | 1+2, 3 |
+| **L** | Cross-cutting feature, new component, unclear scope; greenfield that is not greenfield M | BA → Architect → Developer ⇄ Tester per task | 1, 2, 3 |
+| **Greenfield M** | A new single app, API or CLI with no accounts, payments, shared data or integrations, and an MVP of about 3 tasks | Intake questions → one Architect call plans requirements, stack, design and tasks → Developer per task → one Tester pass. The first run delivers the skeleton **and** the MVP | Plan (1+0+2), 3 |
 
 An agent that finds the work bigger than its size asks you whether to upsize. The team never upsizes on its own.
 
@@ -215,6 +216,7 @@ An agent that finds the work bigger than its size asks you whether to upsize. Th
 | **0 Stack** | Brownfield: the discovered profile. Greenfield: the stack choice | Once per project, and when the profile is stale |
 | **1 Requirements** | Scope, acceptance criteria, constraints | L runs (merged with Gate 2 in S and M runs) |
 | **2 Design** | Approach, new dependencies, risks, task list (greenfield: roadmap) | L runs (merged with Gate 1 in S and M runs) |
+| **Plan** | Greenfield M: requirements, stack and design in one brief | Greenfield M runs, instead of Gates 0, 1 and 2 |
 | **3 Merge** | The tested change: diff stat, test verdict, open minor findings, tokens spent | Every run |
 
 At each gate you get a short brief with the file paths to open. Answer *Approve*, *Abort* or a gate-specific option, or type the changes you want. Requested changes go back to the author, and the gate repeats.
@@ -231,11 +233,26 @@ flowchart TD
     SZ -- L --> BA[BA: requirements] --> G1{{Gate 1}} --> AL[Architect: design] --> G2{{Gate 2}}
     G12 --> DT
     G2 --> DT
-    DT[Developer ⇄ Tester per task<br/>max 3 rework rounds per task, 8 per run] --> F[Tester: full suite]
+    DT[Developer per task; Tester per task in L and risky runs, else once at the end<br/>max 3 rework rounds per task, 8 per run] --> F[Tester: full suite]
     F --> G3{{Gate 3: merge}} --> M[Merge locally, commit knowledge, retro]
 ```
 
-### Greenfield flow (first run, through M0)
+### Greenfield M flow (first run: skeleton + MVP)
+
+```mermaid
+flowchart TD
+    R([Request]) --> I[Orchestrator: intake questions<br/>users, stack, hosting and CI, size, git init]
+    I --> GI[Orchestrator: git init + initial commit]
+    GI --> PL[Architect: requirements, compact stack decision,<br/>planned profile, roadmap, design, tasks]
+    PL --> GP{{Gate Plan: scope, stack, tasks}}
+    GP -- another stack --> RP[Architect: replan] --> GP
+    GP --> DT[Developer per task: scaffold + MVP slices]
+    DT --> VP[Tester once: every task's ACs + every profile command, Smoke included]
+    VP --> G3{{Gate 3: merge, with how to open the app}}
+    G3 --> V[Profile verified · M0 done · retro]
+```
+
+### Greenfield L flow (first run, through M0)
 
 ```mermaid
 flowchart TD
@@ -375,7 +392,7 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 | [templates/team/](templates/team/) | Skeletons for the `.team/` files in target projects |
 | [settings/](settings/) | Settings snippet: default budgets, script allow rules, `additionalDirectories` |
 | [scripts/](scripts/) | `install.sh`, `uninstall.sh` |
-| [tests/](tests/) | Script tests: `run-state-tokens.sh` (token counting for budgets) |
+| [tests/](tests/) | Script tests: `run-state-tokens.sh` (token counting for budgets), `run-state-bookkeeping.sh` (the `state.md` tables) |
 
 ## Contributing
 
@@ -383,7 +400,7 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 - Keep agent prompts and preloaded skills short and stable. They are loaded on every call, and stable text keeps prompt caching effective. Put long reference material in skills that agents load on demand.
 - Keep the core stack-agnostic. Knowledge about one stack belongs in [playbooks/](playbooks/), not in agent prompts.
 - Check installer changes with `scripts/install.sh --dry-run` and `scripts/uninstall.sh --dry-run`.
-- Run `tests/run-state-tokens.sh` after changing `run-state.sh`. It checks token counting with jq and with python3 only.
+- Run `tests/run-state-tokens.sh` and `tests/run-state-bookkeeping.sh` after changing `run-state.sh`. The first checks token counting with jq and with python3 only, the second the `state.md` bookkeeping commands.
 
 ## License
 
