@@ -241,12 +241,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    R([Request]) --> I[Orchestrator: intake questions<br/>users, stack, hosting and CI, size]
-    I --> PL[Architect: requirements, compact stack decision,<br/>planned profile, roadmap, design, tasks]
+    R([Request]) --> I[Orchestrator: intake questions<br/>users, stack, hosting and CI, size, git init]
+    I --> GI[Orchestrator: git init + initial commit]
+    GI --> PL[Architect: requirements, compact stack decision,<br/>planned profile, roadmap, design, tasks]
     PL --> GP{{Gate Plan: scope, stack, tasks}}
     GP -- another stack --> RP[Architect: replan] --> GP
-    GP --> GI[Orchestrator: git init + initial commit]
-    GI --> DT[Developer per task: scaffold + MVP slices]
+    GP --> DT[Developer per task: scaffold + MVP slices]
     DT --> VP[Tester once: every task's ACs + every profile command, Smoke included]
     VP --> G3{{Gate 3: merge, with how to open the app}}
     G3 --> V[Profile verified · M0 done · retro]

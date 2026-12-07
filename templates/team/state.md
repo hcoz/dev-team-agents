@@ -1,6 +1,6 @@
 # Run state: <run-id>
 
-<!-- Owner: Orchestrator (sole writer). Source of truth when resuming a run. -->
+<!-- Owner: Orchestrator (sole writer, through run-state.sh). Source of truth when resuming a run. -->
 
 | Field | Value |
 |---|---|
@@ -39,12 +39,13 @@
 
 ## Gates
 
-<!-- Written by run-state.sh gate. S and M runs: Gate 1+2 goes on row 1, and row 2 says "merged into 1".
+<!-- Written by run-state.sh gate. Result: pending · approved · changed · changes-requested · aborted · n/a.
+     S and M runs: Gate 1+2 goes on row 1, and row 2 says "merged into 1".
      Greenfield M: run-state adds a Plan row (Gate 1+0+2), and rows 0–2 say "merged into Plan". -->
 
 | Gate | Result | Date | Notes |
 |---|---|---|---|
-| 0 Stack | pending · approved · changed · n/a | | |
+| 0 Stack | pending | | |
 | 1 Requirements | pending | | |
 | 2 Design | pending | | |
 | 3 Merge | pending | | |

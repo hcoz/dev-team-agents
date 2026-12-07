@@ -12,11 +12,12 @@
 
 ## Commands run
 
-<!-- Commands come from project-profile.md. Full output goes to logs/. -->
+<!-- Commands come from project-profile.md, written exactly as there: run-state copies Result and Duration
+     into the profile by matching the command text. Full output goes to logs/. -->
 
-| Command | Result | Log |
-|---|---|---|
-| `<command>` | pass · fail | `logs/tester-T1-r0.log` |
+| Command | Result | Duration | Log |
+|---|---|---|---|
+| `<command>` | pass · fail · not run | <e.g. 1.6 s> | `logs/tester-T1-r0.log` |
 
 ## Acceptance criteria
 

@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # run-state.sh: deterministic bookkeeping for a dev-team run (Orchestrator only).
 #
-#   run-state.sh new PROJECT SLUG                 Create .team/runs/<run-id>/ with state.md and logs/; fill in
-#                                                 Default branch and Run base if the repo has commits.
+#   run-state.sh new PROJECT SLUG [--request TEXT] [--mode MODE] [--milestone M]
+#                                                 Create .team/runs/<run-id>/ with state.md and logs/; fill in
+#                                                 Request, Mode, Milestone (default n/a), and Default branch
+#                                                 and Run base if the repo has commits.
 #   run-state.sh base RUN_DIR                     Fill in Default branch and Run base (after git init).
 #   run-state.sh exclude PROJECT                  Keep .claude/worktrees/ out of git status (after git init).
 #   run-state.sh files RUN_DIR NAME...            Add run files from templates if missing
 #                                                 (requirements design tasks test-report).
 #   run-state.sh active PROJECT                   List unfinished runs (active, waiting-for-owner, blocked).
-#   run-state.sh budget RUN_DIR SIZE [SOFT HARD]  Set the run's budgets: explicit values, else the profile's
-#                                                 Budget overrides, else DEV_TEAM_BUDGET_<SIZE>_SOFT|HARD,
-#                                                 else built-in defaults.
+#   run-state.sh budget RUN_DIR SIZE [SOFT HARD] [--note TEXT]
+#                                                 Set Size ("SIZE (TEXT)") and the run's budgets: explicit
+#                                                 values, else the profile's Budget overrides, else
+#                                                 DEV_TEAM_BUDGET_<SIZE>_SOFT|HARD, else built-in defaults.
 #   run-state.sh usage RUN_DIR AGENT_ID AGENT STEP ROUND STATUS
 #                                                 Add a usage-log row for one finished agent call, from the
 #                                                 subagent transcript; then print the budget check.
@@ -18,18 +21,26 @@
 #
 # The Orchestrator's own spend is counted too. Every budget, usage, check and ack-soft call adds the
 # new requests of the calling session (CLAUDE_CODE_SESSION_ID) made since the run started, to one
-# usage-log row per session. Set DEV_TEAM_COUNT_SESSION=0 to skip this (e.g. when running the script
-# by hand from a session that is not the run's Orchestrator).
+# usage-log row per session. A session whose transcript was recorded outside the project (an id
+# inherited from another Claude Code session) is not counted. Set DEV_TEAM_COUNT_SESSION=0 to skip
+# this (e.g. when running the script by hand from a session that is not the run's Orchestrator).
 #   run-state.sh ack-soft RUN_DIR                 Record that the owner chose to continue past the soft budget.
-#   run-state.sh rework RUN_DIR TASK [--force]    Start a rework round for TASK if both caps allow it.
+#   run-state.sh rework RUN_DIR TASK [--force]    Start a rework round for TASK if both caps allow it; the
+#                                                 task's Status in tasks.md becomes rework.
 #
 # Bookkeeping (run-state.sh owns the tables in state.md; each prints one line):
-#   run-state.sh prep RUN_DIR STEP [FILE...]      Budget check, create run files, Current step = STEP · running.
+#   run-state.sh prep RUN_DIR STEP [FILE...] [--task T]
+#                                                 Budget check, create run files, Current step = STEP · running,
+#                                                 T's Status in tasks.md = in-progress.
 #                                                 At level hard it changes nothing: do not launch.
 #   run-state.sh after RUN_DIR AGENT_ID AGENT STEP ROUND STATUS [--task T --worktree W --branch B
 #                 --base SHA --head SHA]          Usage row (skipped if a repeat), Current step, and the Code
 #                                                 row: a developer adds or updates the row for W (head read
-#                                                 from W); any other agent updates only W's Head.
+#                                                 from W; base = Run base for the first task, else the
+#                                                 previous row's Head, corrected if the reported base is
+#                                                 wrong); any other agent updates only W's Head. tasks.md:
+#                                                 developer DONE -> T in-test, BLOCKED -> T blocked;
+#                                                 tester DONE -> every in-test task done.
 #   run-state.sh gate RUN_DIR GATE RESULT [NOTES] GATE 0|1|2|3|1+2|plan. RESULT waiting (Status
 #                                                 waiting-for-owner) or approved|changed|changes-requested|
 #                                                 aborted|n/a: Gates row, Owner decisions row, Status, and
@@ -37,6 +48,12 @@
 #                                                 also stack-decision.md; rows 0-2 "merged into Plan").
 #   run-state.sh decision RUN_DIR ASKED_BY QUESTION ANSWER    Owner decisions row.
 #   run-state.sh learn RUN_DIR FROM LEARNING      Candidate learnings row.
+#   run-state.sh mark RUN_DIR waiting|active|blocked|done|aborted [STEP]
+#                                                 Set Status (and Current step); print the budget line.
+#   run-state.sh profile-results RUN_DIR [--verified]
+#                                                 Copy Result and Duration from test-report.md's Commands run
+#                                                 into the profile's Commands table; --verified also sets
+#                                                 the profile's Status to verified if no command failed.
 #   run-state.sh status RUN_DIR                   Compact summary of state.md, for briefs and resume.
 #
 # Budget check output: "spent: N", "subagents: N", "orchestrator: N", "soft: N", "hard: N",
@@ -46,7 +63,7 @@
 # summed over every API request in a transcript that was not counted before.
 #
 # Exit codes: 0 ok, 2 usage or input error, 3 rework cap reached, 4 `after` did not write the Code row
-# (head or first-task base mismatch, or no row for the worktree). Works with macOS bash 3.2.
+# (head mismatch, a base the worktree does not contain, or no row for the worktree). Works with macOS bash 3.2.
 # Needs jq or python3 to count tokens (usage, and the Orchestrator's spend in budget, check, ack-soft).
 
 set -euo pipefail
@@ -179,8 +196,19 @@ cmd_exclude() {
 }
 
 cmd_new() {
-  local project="${1:-}" slug="${2:-}"
-  [ -d "$project" ] || die "usage: new PROJECT SLUG (PROJECT must exist)"
+  local project="${1:-}" slug="${2:-}" request="" mode="" milestone="n/a"
+  [ -d "$project" ] || die "usage: new PROJECT SLUG [--request TEXT] [--mode MODE] [--milestone M]"
+  shift 2 || true
+  while [ $# -gt 0 ]; do
+    [ $# -ge 2 ] || die "$1 needs a value"
+    case "$1" in
+      --request) request="$2" ;;
+      --mode) case "$2" in greenfield|brownfield|established) mode="$2" ;; *) die "MODE must be greenfield, brownfield or established" ;; esac ;;
+      --milestone) milestone="$2" ;;
+      *) die "unknown option: $1" ;;
+    esac
+    shift 2
+  done
   slug=$(printf '%s' "$slug" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//' | cut -c1-40)
   [ -n "$slug" ] || die "usage: new PROJECT SLUG (SLUG must contain letters or digits)"
   [ -f "$TEMPLATES/state.md" ] || die "templates not found in $TEMPLATES"
@@ -202,6 +230,10 @@ cmd_new() {
     /^\| Status \|/ && !s { print "| Status | active |"; s = 1; next }
     { print }
   ' "$run/state.md" > "$tmp" && mv "$tmp" "$run/state.md"
+  [ -n "$request" ] && header_set "$run/state.md" Request "$(cell "$request")"
+  [ -n "$mode" ] && header_set "$run/state.md" Mode "$mode"
+  header_set "$run/state.md" Milestone "$(cell "$milestone")"
+  header_set "$run/state.md" "Current step" "start"
 
   if [ ! -f "$team/learnings.md" ]; then
     sed "s/<project name>/${project##*/}/g" "$TEMPLATES/learnings.md" > "$team/learnings.md"
@@ -356,12 +388,26 @@ sync_orchestrator() {
     return 0
   fi
   case "$sid" in *[!A-Za-z0-9_-]*) echo "warning: bad session id; Orchestrator spend not counted" >&2; return 0 ;; esac
+  # Only a session working in this project counts. A session id inherited from another Claude Code
+  # session (claude -p started from inside one) points to that session's transcript.
+  local project cwd other=""
+  project=$(project_of "$run")
   for f in "$CFG"/projects/*/"$sid".jsonl; do
-    [ -f "$f" ] && transcript="$f"
+    [ -f "$f" ] || continue
+    cwd=$(grep -m1 -o '"cwd":"[^"]*"' "$f" | sed 's/^"cwd":"//; s/"$//') || cwd=""
+    [ -d "$cwd" ] && cwd=$(cd -P "$cwd" && pwd -P)
+    case "$cwd" in
+      "$project"|"$project"/*) transcript="$f" ;;
+      *) other="$cwd" ;;
+    esac
   done
   if [ -z "$transcript" ]; then
     if [ ! -f "$run/.usage/$sid.warned" ]; then
-      echo "warning: no transcript for session $sid under $CFG/projects; Orchestrator spend not counted" >&2
+      if [ -n "$other" ]; then
+        echo "warning: session $sid works in $other, not in $project; Orchestrator spend not counted" >&2
+      else
+        echo "warning: no transcript for session $sid under $CFG/projects; Orchestrator spend not counted" >&2
+      fi
       touch "$run/.usage/$sid.warned"
     fi
     return 0
@@ -402,9 +448,17 @@ refresh() {
 }
 
 cmd_budget() {
-  local run="${1:-}" size="${2:-}" soft="${3:-}" hard="${4:-}" state
+  local run="${1:-}" size="${2:-}" soft="" hard="" note="" state
   state=$(state_of "$run")
-  case "$size" in S|M|L) ;; *) die "usage: budget RUN_DIR S|M|L [SOFT HARD]" ;; esac
+  case "$size" in S|M|L) ;; *) die "usage: budget RUN_DIR S|M|L [SOFT HARD] [--note TEXT]" ;; esac
+  shift 2
+  if [ $# -ge 2 ] && [ "$1" != --note ]; then soft="$1"; hard="$2"; shift 2; fi
+  if [ $# -gt 0 ]; then
+    [ "$1" = --note ] && [ $# -eq 2 ] || die "usage: budget RUN_DIR S|M|L [SOFT HARD] [--note TEXT]"
+    note="$2"
+  fi
+  if [ -n "$note" ]; then header_set "$state" Size "$size ($(cell "$note"))"
+  else header_set "$state" Size "$size"; fi
   if [ -n "$soft" ] || [ -n "$hard" ]; then
     is_number "$soft" && is_number "$hard" || die "SOFT and HARD must be whole numbers"
   else
@@ -572,6 +626,7 @@ cmd_rework() {
   rounds=$((rounds + 1)); total=$((total + 1))
   table_set "$state" "## Rework counters" "$task" "$rounds"
   table_set "$state" "## Rework counters" "**Run total**" "$total"
+  task_status "$run" "$task" rework >/dev/null
   echo "task: $task rounds: $rounds/$TASK_CAP run: $total/$RUN_CAP cap: ok"
 }
 
@@ -599,6 +654,34 @@ header_set() {
   ' "$1" > "$tmp" && mv "$tmp" "$1"
 }
 
+# task_status RUN TASK|- NEW [ONLY_FROM]: set the Status cell of TASK's row in RUN/tasks.md (TASK "-":
+# every row), only where the status is ONLY_FROM if given. The column is found from the header row and
+# counted from the end, so an escaped pipe in a title does not shift it. Prints the tasks changed.
+task_status() {
+  local f="$1/tasks.md" tmp
+  [ -f "$f" ] || return 0
+  tmp="$f.tmp.$$"
+  awk -v task="$2" -v new="$3" -v from="${4:-}" -F'|' '
+    function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    BEGIN { OFS = "|" }
+    /^## / { past = 1 }
+    !past && /^\|/ && trim($2) == "ID" {
+      for (i = 2; i < NF; i++) if (trim($i) == "Status") back = NF - i
+      print; next
+    }
+    !past && back && /^\|/ && trim($2) ~ /^T[0-9]+$/ && (task == "-" || trim($2) == task) {
+      i = NF - back
+      if (from == "" || trim($i) == from) {
+        if (trim($i) != new) { changed = changed sep trim($2); sep = "," }
+        $i = " " new " "
+      }
+    }
+    { print }
+    END { if (changed != "") print changed > "/dev/stderr" }
+  ' "$f" 2> "$tmp.changed" > "$tmp" && mv "$tmp" "$f"
+  cat "$tmp.changed"; rm -f "$tmp.changed"
+}
+
 # row_get FILE SECTION COL VALUE OUTCOL: print cell OUTCOL of the first row in SECTION whose cell COL
 # equals VALUE. Cells count from 1 (the first cell after the leading pipe).
 row_get() {
@@ -619,6 +702,19 @@ row_put() {
     insec && !done && /^\|/ && trim($col) == val { print row; done = 1; next }
     { print }
   ' "$1" > "$tmp" && mv "$tmp" "$1"
+}
+
+# code_last_head STATE: the Head of the last row in the Code table.
+code_last_head() {
+  awk -F'|' '
+    function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    /^## / { insec = ($0 == "## Code"); next }
+    insec && /^\|/ {
+      if (trim($2) == "Task") { intable = 1; next }
+      if (intable && trim($2) !~ /^-+$/) last = trim($7)
+    }
+    END { print last }
+  ' "$1"
 }
 
 # budget_line STATE: the budget check on one line.
@@ -654,16 +750,20 @@ cmd_base() {
 }
 
 cmd_prep() {
-  local run="${1:-}" step="${2:-}" state level name created="" existing=""
+  local run="${1:-}" step="${2:-}" state level name created="" existing="" task="" files=""
   state=$(state_of "$run")
-  [ -n "$step" ] || die "usage: prep RUN_DIR STEP [FILE...]"
+  [ -n "$step" ] || die "usage: prep RUN_DIR STEP [FILE...] [--task T]"
   shift 2
-  for name in "$@"; do
-    case "$name" in
-      requirements|design|tasks|test-report) ;;
-      *) die "unknown run file: $name (requirements, design, tasks, test-report)" ;;
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --task) [ $# -ge 2 ] || die "--task needs a value"; task="$2"; shift 2; continue ;;
+      requirements|design|tasks|test-report) files="$files $1" ;;
+      *) die "unknown run file: $1 (requirements, design, tasks, test-report)" ;;
     esac
+    shift
   done
+  # shellcheck disable=SC2086
+  set -- $files
   refresh "$run" "$state"
   level=$(budget_check "$state" | awk -F': ' '$1 == "level" { print $2 }')
   if [ "$level" = hard ]; then
@@ -678,8 +778,13 @@ cmd_prep() {
     fi
   done
   header_set "$state" "Current step" "$(cell "$step") · running"
-  printf 'prep: %s · files: created [%s ] existing [%s ] · %s\n' \
-    "$(cell "$step")" "$created" "$existing" "$(budget_line "$state")"
+  local tasks=""
+  if [ -n "$task" ]; then
+    task_status "$run" "$task" in-progress >/dev/null
+    tasks=" · task: $task in-progress"
+  fi
+  printf 'prep: %s · files: created [%s ] existing [%s ]%s · %s\n' \
+    "$(cell "$step")" "$created" "$existing" "$tasks" "$(budget_line "$state")"
 }
 
 cmd_after() {
@@ -718,15 +823,34 @@ cmd_after() {
     if [ -n "$reported" ] && [ "$reported" != "$head" ] && [ "${head#"$reported"}" = "$head" ]; then
       code="head-mismatch (reported $reported, worktree $head; row not written)"; rc=4
     elif [ "$agent" = developer ]; then
-      runbase=$(table_get "$state" "## Code" "Run base")
-      if [ "$(table_rows "$state" "## Code" "Task")" = 0 ] && [ -z "$(row_get "$state" "## Code" 3 "$wt" 3)" ] && \
-         [ "$base" != "$runbase" ] && [ "${runbase#"$base"}" = "$runbase" ]; then
-        code="base-mismatch (first task base $base, run base $runbase; row not written)"; rc=4
-      else
+      # The base the row must have: this worktree's recorded base on a repeat, the Run base for the
+      # first task, else the previous task's head (START_FROM). A wrong reported base is corrected
+      # when the expected commit is in the worktree's history; otherwise the row is not written.
+      local expected label note=""
+      expected=$(row_get "$state" "## Code" 3 "$wt" 5); label="recorded base"
+      if [ -z "$expected" ]; then
+        if [ "$(table_rows "$state" "## Code" "Task")" = 0 ]; then
+          expected=$(table_get "$state" "## Code" "Run base"); label="run base"
+        else
+          expected=$(code_last_head "$state"); label="previous task's head"
+        fi
+      fi
+      case "$expected" in ''|*[!0-9a-f]*) expected="" ;; esac
+      if [ -n "$expected" ] && [ "${expected#"$base"}" = "$expected" ] && [ "${base#"$expected"}" = "$base" ]; then
+        if (cd "$wt" && git merge-base --is-ancestor "$expected" "$head" 2>/dev/null); then
+          note=" (base corrected: reported ${base:0:7}, recorded ${expected:0:7}, the $label)"
+          base="$expected"
+        else
+          code="base-mismatch (reported ${base:0:7}; the $label ${expected:0:7} is not in the worktree's history; row not written)"; rc=4
+        fi
+      elif [ -n "$expected" ]; then
+        base="$expected"
+      fi
+      if [ "$rc" = 0 ]; then
         local row="| $(cell "$task") | $id | $wt | $(cell "$branch") | $base | $head |"
         if [ -n "$(row_get "$state" "## Code" 3 "$wt" 3)" ]; then row_put "$state" "## Code" 3 "$wt" "$row"
         else table_add "$state" "## Code" "Task" "$row"; fi
-        code="$task head ${head:0:7}"
+        code="$task head ${head:0:7}$note"
       fi
     else
       local old
@@ -744,9 +868,21 @@ cmd_after() {
     fi
   fi
 
+  # Task status in tasks.md: a developer's task goes to in-test when DONE, blocked when BLOCKED;
+  # a Tester's DONE moves every in-test task to done.
+  local changed="" tasks=""
+  if [ "$rc" = 0 ]; then
+    case "$agent-$status" in
+      developer-DONE) [ -n "$task" ] && changed=$(task_status "$run" "$task" in-test) && tasks="$task in-test" ;;
+      developer-BLOCKED) [ -n "$task" ] && changed=$(task_status "$run" "$task" blocked) && tasks="$task blocked" ;;
+      tester-DONE) changed=$(task_status "$run" - done in-test); [ -n "$changed" ] && tasks="$changed done" ;;
+    esac
+  fi
+  [ -n "$tasks" ] && tasks=" · task: $tasks"
+
   local logged=""
   [ "$U_LOGGED" = yes ] || logged=" (already logged)"
-  echo "after: tokens: $U_TOKENS$logged · duration: $U_DURATION · model: $U_MODEL · code: $code · $(budget_line "$state")"
+  echo "after: tokens: $U_TOKENS$logged · duration: $U_DURATION · model: $U_MODEL · code: $code$tasks · $(budget_line "$state")"
   return "$rc"
 }
 
@@ -840,17 +976,89 @@ cmd_learn() {
   echo "learning: #$n"
 }
 
+cmd_mark() {
+  local run="${1:-}" value="${2:-}" step="${3:-}" state
+  state=$(state_of "$run")
+  case "$value" in
+    waiting) value=waiting-for-owner ;;
+    active|blocked|done|aborted) ;;
+    *) die "usage: mark RUN_DIR waiting|active|blocked|done|aborted [STEP]" ;;
+  esac
+  header_set "$state" Status "$value"
+  [ -n "$step" ] && header_set "$state" "Current step" "$(cell "$step")"
+  refresh "$run" "$state"
+  echo "status: $value · step: $(header_get "$state" "Current step") · $(budget_line "$state")"
+}
+
+# profile-results RUN_DIR [--verified]: copy each command's result and duration from the Tester's
+# "Commands run" table in test-report.md into the profile's Commands table (Verified, Duration),
+# matching on the command text. pass -> "yes <date>", fail -> "failed"; other results are left alone.
+# --verified also sets the profile's Status to verified (greenfield first milestone), unless a command
+# failed.
+cmd_profile_results() {
+  local run="${1:-}" flag="${2:-}" profile report tmp out
+  state_of "$run" >/dev/null
+  case "$flag" in ''|--verified) ;; *) die "usage: profile-results RUN_DIR [--verified]" ;; esac
+  report="$run/test-report.md"; profile="$run/../../project-profile.md"
+  [ -f "$report" ] || die "no test-report.md in $run"
+  [ -f "$profile" ] || die "no project-profile.md in $(cd "$run/../.." && pwd)"
+  tmp="$profile.tmp.$$"
+  awk -v today="$(date +%Y-%m-%d)" -F'|' '
+    function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    function key(s) { s = trim(s); gsub(/`/, "", s); return trim(s) }
+    BEGIN { OFS = "|" }
+    FNR == NR {
+      if (/^## /) { insec = ($0 == "## Commands run"); hdr = 0; next }
+      if (!insec || !/^\|/) next
+      if (!hdr) { for (i = 2; i < NF; i++) { h = trim($i); if (h == "Command") c = i; if (h == "Result") r = i; if (h == "Duration") d = i }; hdr = 1; next }
+      if (trim($2) ~ /^-+$/ || !c || !r) next
+      res[key($c)] = tolower(trim($r)); if (d) dur[key($c)] = trim($d)
+      next
+    }
+    /^## / { insec = ($0 == "## Commands"); hdr = 0 }
+    insec && /^\|/ {
+      if (!hdr) { for (i = 2; i < NF; i++) { h = trim($i); if (h == "Command") pc = i; if (h == "Verified") pv = i; if (h == "Duration") pd = i }; hdr = 1; print; next }
+      k = key($pc)
+      if (trim($2) !~ /^-+$/ && pc && pv && k != "" && (k in res)) {
+        if (res[k] ~ /^pass/) { $pv = " yes " today " "; pass++ }
+        else if (res[k] ~ /^fail/) { $pv = " failed "; fail++ }
+        else { skipped++; print; next }
+        if (pd && dur[k] != "") $pd = " " dur[k] " "
+      }
+    }
+    { print }
+    END { printf "%d %d %d\n", pass, fail, skipped > "/dev/stderr" }
+  ' "$report" "$profile" > "$tmp" 2> "$tmp.n" && mv "$tmp" "$profile"
+  out=$(cat "$tmp.n"); rm -f "$tmp.n"
+  local status=""
+  set -- $out
+  if [ "$flag" = --verified ] && [ "${2:-0}" -gt 0 ]; then
+    status=" · profile status: unchanged (a command failed)"
+  elif [ "$flag" = --verified ]; then
+    tmp="$profile.tmp.$$"
+    awk '!done && /^\| Status \|/ { print "| Status | verified |"; done = 1; next } { print }' "$profile" > "$tmp" && mv "$tmp" "$profile"
+    status=" · profile status: verified"
+  fi
+  echo "profile: ${1:-0} pass · ${2:-0} failed · ${3:-0} other (left as is)$status"
+}
+
+# shown VALUE: a template placeholder ("<…>" or an "a · b · c" option list) prints as "-".
+shown() {
+  case "$1" in *"<"*">"*|*" · "*|"") echo "-" ;; *) echo "$1" ;; esac
+}
+
 cmd_status() {
   local run="${1:-}" state
   state=$(state_of "$run")
   refresh "$run" "$state"
   printf 'run: %s · mode: %s · size: %s · milestone: %s · status: %s\n' \
-    "$(header_get "$state" "Run ID")" "$(header_get "$state" Mode)" "$(header_get "$state" Size)" \
-    "$(header_get "$state" Milestone)" "$(header_get "$state" Status)"
-  printf 'request: %s\n' "$(header_get "$state" Request)"
-  printf 'step: %s\n' "$(header_get "$state" "Current step")"
-  printf 'git: default %s · run base %s\n' "$(table_get "$state" "## Code" "Default branch")" \
-    "$(table_get "$state" "## Code" "Run base")"
+    "$(header_get "$state" "Run ID")" "$(shown "$(header_get "$state" Mode)")" \
+    "$(shown "$(header_get "$state" Size)")" "$(shown "$(header_get "$state" Milestone)")" \
+    "$(header_get "$state" Status)"
+  printf 'request: %s\n' "$(shown "$(header_get "$state" Request)")"
+  printf 'step: %s\n' "$(shown "$(header_get "$state" "Current step")")"
+  printf 'git: default %s · run base %s\n' "$(shown "$(table_get "$state" "## Code" "Default branch")")" \
+    "$(shown "$(table_get "$state" "## Code" "Run base")")"
   awk -F'|' '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     /^## / { insec = ($0 == "## Code"); next }
@@ -863,7 +1071,10 @@ cmd_status() {
   awk -F'|' '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     /^## / { insec = ($0 == "## Gates"); next }
-    insec && /^\|/ && trim($2) != "Gate" && trim($2) !~ /^-+$/ { out = out sep trim($2) " " trim($3); sep = " · " }
+    insec && /^\|/ && trim($2) != "Gate" && trim($2) !~ /^-+$/ {
+      v = trim($3); if (v ~ / · /) v = "pending"
+      out = out sep trim($2) " " v; sep = " · "
+    }
     END { print "gates: " out }
   ' "$state"
   awk -F'|' '
@@ -895,5 +1106,7 @@ case "$cmd" in
   decision) cmd_decision "$@" ;;
   learn) cmd_learn "$@" ;;
   status) cmd_status "$@" ;;
+  mark) cmd_mark "$@" ;;
+  profile-results) cmd_profile_results "$@" ;;
   *) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 2 ;;
 esac

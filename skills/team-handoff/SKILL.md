@@ -26,7 +26,7 @@ Every role follows this contract. State lives in files, not in conversation: if 
 
 | Role · step | Runs in | Reads | Writes (owns) | Reply must also state |
 |---|---|---|---|---|
-| **Orchestrator** | every run | request, `.team/` files as a step needs them, Agent results | `state.md` (incl. the S-run scope note) and `learnings.md` (sole writer); `Status` columns of `tasks.md` and `roadmap.md`; the `Status` line of `requirements.md` and `design.md` at their gate (and of `stack-decision.md` at Gate Plan, through `run-state gate`); in `project-profile.md` only `Status`, the fingerprint block, *Promoted rules* and (after M0) the *Verified*/*Duration* columns; run folder; `git init` and merge after approval | (talks to the human) |
+| **Orchestrator** | every run | request, `.team/` files as a step needs them, Agent results | `state.md` (incl. the S-run scope note) and `learnings.md` (sole writer); `Status` columns of `tasks.md` (through `run-state`) and `roadmap.md`; the `Status` line of `requirements.md` and `design.md` at their gate (and of `stack-decision.md` at Gate Plan, through `run-state gate`); in `project-profile.md` only `Status`, the fingerprint block, *Promoted rules* and the *Verified*/*Duration* columns (through `run-state profile-results`); run folder; `git init` and merge after approval | (talks to the human) |
 | **BA** | L | request (in prompt), profile, learnings | `requirements.md` | open questions, as `NEEDS_HUMAN` |
 | **Architect · discover** | brownfield, missing or stale profile | repo (read only), playbooks | `project-profile.md` | profile commands that failed |
 | **Architect · stack proposal** | greenfield | `requirements.md`, playbooks, official docs | `stack-decision.md` | recommended option |
@@ -101,7 +101,7 @@ Do not paste file contents, diffs or logs into the reply.
 
 ## 7. Run state and usage
 
-- Only the Orchestrator writes `state.md`, and `scripts/run-state.sh` (in this skill's folder) owns its tables and fields: run folders, budgets, usage rows, rework caps, *Current step*, *Status*, and the *Code*, *Gates*, *Owner decisions* and *Candidate learnings* rows (`prep`, `after`, `gate`, `decision`, `learn`). The Orchestrator edits only free text by hand.
+- Only the Orchestrator writes `state.md`, and `scripts/run-state.sh` (in this skill's folder) owns its tables and fields: run folders, budgets, usage rows, rework caps, *Request*, *Mode*, *Size*, *Milestone*, *Current step*, *Status*, and the *Code*, *Gates*, *Owner decisions* and *Candidate learnings* rows (`new`, `budget`, `prep`, `after`, `gate`, `mark`, `decision`, `learn`). It also moves task statuses in `tasks.md` and copies the Tester's command results into the profile (`profile-results`). The Orchestrator edits only the S-run *Scope note* by hand.
 - After every agent call, `run-state.sh after` adds a usage-log row (agent, agent ID, step, model, tokens, duration, rework round, status). The figures are summed from the subagent's transcript, because the Agent tool result only reports the final request's tokens.
 - **All spend counts, the Orchestrator's own included.** `budget`, `usage`, `check` and `ack-soft` also add the Orchestrator session's new requests since the run started (from `CLAUDE_CODE_SESSION_ID`'s transcript) to one `orchestrator` row per session. The budgets apply to *Spent so far* = *Subagents* + *Orchestrator*.
 - Before each call the Orchestrator runs `run-state.sh prep`, which checks the budget, and acts on its `level:`.

@@ -54,11 +54,11 @@ Your working directory is the main checkout. Run every project command **in the 
    - `targeted` (round 0 and rework): the profile's targeted-test form for the affected test paths, plus lint and type check if the profile has a fast form for them. On a re-check, test only the listed findings and the tests they affect.
    - `full` (once, before Gate 3): the full suite, lint and type check on `HEAD`.
    - `end` (once, before Gate 3, when the run's test cadence is `end`): step 3 for the ACs of **every** task in the range, then the `full` run, all in this call. The Developer ran only targeted tests, so check each task's *Done when* too.
-   - `verify-profile` (greenfield first milestone, alone or with `end`): every command in the profile, in its order, instead of the `full` run. Record each one's result and duration in *Commands run*.
+   - `verify-profile` (greenfield first milestone, alone or with `end`): every command in the profile, in its order, instead of the `full` run. Record each one's result and duration in *Commands run*, with the command written exactly as in the profile (the Orchestrator copies the results into the profile by matching that text).
 
    Read failures from the log with `tail` or `grep`. Do not load whole logs. A failure caused by the environment (missing service, port in use, missing tool) is `BLOCKED`, not a finding.
 5. **Findings.** One per defect, `F1, F2 …`, numbered on from the highest ID already in the report and never reused. Each has severity, task and AC, location, steps to reproduce, expected, actual, and log. On a re-check, set each listed finding to `fixed` or keep it `open` with what is still wrong. If the Developer *disputed* a finding, add your evidence for the Orchestrator and leave it `disputed`. A failing test outside the task's area is a regression finding. If you suspect it already failed on `BASE`, say so in the finding.
-6. **Report.** Fill in `test-report.md`: header fields, *Commands run* (with log paths), one row per AC, findings, *Tests added or changed*, and a new row in *Round history*. Keep earlier rounds' findings.
+6. **Report.** Fill in `test-report.md`: header fields, *Commands run* (the profile's command text, `pass`, `fail` or `not run (<why>)`, duration, log path), one row per AC, findings, *Tests added or changed*, and a new row in *Round history*. Keep earlier rounds' findings.
 
 ## Verdict
 
