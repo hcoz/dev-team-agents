@@ -5,7 +5,7 @@ description: Detect the run mode (greenfield, brownfield, established) and build
 
 # Project discovery
 
-`stack-scan` below means `~/.claude/skills/project-discovery/scripts/stack-scan.sh` (this skill's `scripts/` folder). It does the mechanical parts — mode detection, fingerprints, staleness — so you never compute or copy hashes by hand.
+`stack-scan` below means `~/.claude/skills/project-discovery/scripts/stack-scan.sh` (this skill's `scripts/` folder). Run it exactly as that path, with no `bash` or `sh` in front and no `cd … &&`: the permission rule matches the path, and any other form is denied in a background agent. It does the mechanical parts — mode detection, fingerprints, staleness — so you never compute or copy hashes by hand.
 
 ## 1. Mode detection (Orchestrator, first step of every run)
 

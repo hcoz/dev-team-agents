@@ -209,15 +209,28 @@ check "base mismatch writes no Code row" 0 "$(rows "$RUN2/state.md" "## Code" "T
 
 echo "gate plan (greenfield M)"
 sed "s/<project name>/project/g" "$REPO/templates/team/stack-decision.md" > "$PROJECT/.team/stack-decision.md"
+cp "$REPO/templates/team/project-profile.md" "$PROJECT/.team/project-profile.md"
 rs files "$RUN2" requirements design >/dev/null
 out=$(rs gate "$RUN2" plan changed "use alternative B")
-contains "plan approves all three documents" "approved docs: [ requirements.md design.md stack-decision.md ]" "$out"
+contains "plan approves all three documents" "approved docs: [ requirements.md design.md stack-decision.md project-profile.md (planned) ]" "$out"
+check "plan sets the draft profile to planned" "| Status | planned |" "$(grep -m1 '^| Status |' "$PROJECT/.team/project-profile.md")"
 check "Plan row added" changed "$(cellof "$RUN2/state.md" "## Gates" "Plan" 2)"
 check "Plan row notes" "use alternative B" "$(cellof "$RUN2/state.md" "## Gates" "Plan" 4)"
 check "gate 0 merged into Plan" "merged into Plan" "$(cellof "$RUN2/state.md" "## Gates" "0 Stack" 2)"
 check "gate 2 merged into Plan" "merged into Plan" "$(cellof "$RUN2/state.md" "## Gates" "2 Design" 2)"
 check "gate 3 still pending" pending "$(cellof "$RUN2/state.md" "## Gates" "3 Merge" 2)"
 check "stack decision approved" "| Status | approved |" "$(grep -m1 '^| Status |' "$PROJECT/.team/stack-decision.md")"
+
+echo "decision and learn: several in one call"
+out=$(rs decision "$RUN2" orchestrator "Intake: Users" "one list" "Intake: Stack" "no preference" "Intake: Size" "greenfield M")
+check "three decisions in one call" "decision: #2, #3, #4" "$out"
+out=$(rs decision "$RUN2" orchestrator "Intake: Users" "one list" "Intake: Hosting" "local")
+check "a repeated pair is skipped, the new one added" "decision: already recorded, #5" "$out"
+out=$(rs decision "$RUN2" orchestrator "odd" 2>&1); rc=$?
+check "decision needs question-answer pairs" 2 "$rc"
+out=$(rs learn "$RUN2" architect "first | piped" "second")
+check "two learnings in one call" "learning: #1, #2" "$out"
+check "learning rows" 2 "$(rows "$RUN2/state.md" "## Candidate learnings" "#")"
 
 echo "mark"
 out=$(rs mark "$RUN2" blocked "implement T1: no worktree")
