@@ -25,7 +25,7 @@ The team works in two modes:
 
 Both modes produce the same file, `.team/project-profile.md`. After the first run the project is **established**, and every later request follows the same path whatever the project's origin.
 
-> **Status: v0.1.0.** Validated end to end in headless (`claude -p`) runs on macOS: a Node/Express project, a Python/Flask project and a greenfield Python API. The results are in [docs/e2e-dry-run-notes.md](docs/e2e-dry-run-notes.md). Interactive sessions have not been validated yet (see [Known limitations](#known-limitations)).
+> **Status: v0.1.0.** Validated end to end in headless (`claude -p`) runs on macOS: a Node/Express project, a Python/Flask project and a greenfield Python API. Interactive sessions have not been validated yet (see [Known limitations](#known-limitations)).
 
 ## Contents
 
@@ -87,8 +87,6 @@ These principles shape every agent prompt, hook and script in this repo.
 | **Deterministic where possible** | Mode detection, fingerprints, token counting, budgets and rework caps are done by scripts, not by the model. |
 | **Transparent, reviewable learning** | Lessons are plain Markdown files that you can read, edit and commit. Nothing becomes a cross-project rule without your approval. |
 | **Right-sized effort** | Small requests skip steps. The strongest model is used only for design and stack decisions, where mistakes cost the most. |
-
-The reasoning and the rejected alternatives for each choice are in [docs/design-decisions.md](docs/design-decisions.md).
 
 ## Requirements
 
@@ -377,7 +375,6 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 | [templates/team/](templates/team/) | Skeletons for the `.team/` files in target projects |
 | [settings/](settings/) | Settings snippet: default budgets, script allow rules, `additionalDirectories` |
 | [scripts/](scripts/) | `install.sh`, `uninstall.sh` |
-| [docs/](docs/) | [Design decisions](docs/design-decisions.md), [end-to-end validation notes](docs/e2e-dry-run-notes.md) |
 | [tests/](tests/) | Script tests: `run-state-tokens.sh` (token counting for budgets) |
 
 ## Contributing
@@ -385,7 +382,6 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 - Use [Conventional Commits](https://www.conventionalcommits.org/) on short-lived branches.
 - Keep agent prompts and preloaded skills short and stable. They are loaded on every call, and stable text keeps prompt caching effective. Put long reference material in skills that agents load on demand.
 - Keep the core stack-agnostic. Knowledge about one stack belongs in [playbooks/](playbooks/), not in agent prompts.
-- When you change a design choice, update its entry in [docs/design-decisions.md](docs/design-decisions.md).
 - Check installer changes with `scripts/install.sh --dry-run` and `scripts/uninstall.sh --dry-run`.
 - Run `tests/run-state-tokens.sh` after changing `run-state.sh`. It checks token counting with jq and with python3 only.
 

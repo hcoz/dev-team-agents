@@ -16,3 +16,6 @@ Thumbs.db
 *.bak
 *.orig
 tmp/
+
+# Local-only notes and plans (never commit)
+docs/
