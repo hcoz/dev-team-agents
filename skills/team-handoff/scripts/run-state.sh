@@ -45,9 +45,12 @@
 #                                                 waiting-for-owner) or approved|changed|changes-requested|
 #                                                 aborted|n/a: Gates row, Owner decisions row, Status, and
 #                                                 Status: approved in requirements.md / design.md (plan:
-#                                                 also stack-decision.md; rows 0-2 "merged into Plan").
-#   run-state.sh decision RUN_DIR ASKED_BY QUESTION ANSWER    Owner decisions row.
-#   run-state.sh learn RUN_DIR FROM LEARNING      Candidate learnings row.
+#                                                 also stack-decision.md, the profile draft -> planned;
+#                                                 rows 0-2 "merged into Plan").
+#   run-state.sh decision RUN_DIR ASKED_BY QUESTION ANSWER [QUESTION ANSWER ...]
+#                                                 One Owner decisions row per pair.
+#   run-state.sh learn RUN_DIR FROM LEARNING [LEARNING ...]
+#                                                 One Candidate learnings row per learning.
 #   run-state.sh mark RUN_DIR waiting|active|blocked|done|aborted [STEP]
 #                                                 Set Status (and Current step); print the budget line.
 #   run-state.sh profile-results RUN_DIR [--verified]
@@ -947,33 +950,58 @@ cmd_gate() {
     case "$gate" in 1|1+2|plan) set_doc_status "$run/requirements.md" && docs="$docs requirements.md" ;; esac
     case "$gate" in 2|1+2|plan) set_doc_status "$run/design.md" && docs="$docs design.md" ;; esac
     [ "$gate" = plan ] && set_doc_status "$run/../../stack-decision.md" && docs="$docs stack-decision.md"
+    # Greenfield M: the approved plan makes the Architect's draft profile the planned one.
+    if [ "$gate" = plan ] && [ -f "$run/../../project-profile.md" ]; then
+      local ptmp="$run/../../project-profile.md.tmp.$$"
+      awk '!done && /^\| Status \|/ { done = 1; if ($0 ~ /\| *draft *\|/) { print "| Status | planned |"; next } } { print }' \
+        "$run/../../project-profile.md" > "$ptmp" && mv "$ptmp" "$run/../../project-profile.md"
+      grep -q '^| Status | planned |' "$run/../../project-profile.md" && docs="$docs project-profile.md (planned)"
+    fi
   fi
   echo "gate: $gate $result · status: $(header_get "$state" Status) · approved docs: [${docs} ]"
 }
 
+# decision RUN_DIR ASKED_BY QUESTION ANSWER [QUESTION ANSWER ...]: one row per pair; repeats skipped.
 cmd_decision() {
-  local run="${1:-}" by="${2:-}" q="${3:-}" a="${4:-}" state n
+  local run="${1:-}" by="${2:-}" state n q a out="" sep=""
   state=$(state_of "$run")
-  [ -n "$by" ] && [ -n "$q" ] && [ -n "$a" ] || die "usage: decision RUN_DIR ASKED_BY QUESTION ANSWER"
-  if [ -n "$(row_get "$state" "## Owner decisions" 3 "$(cell "$q")" 4 | grep -Fx -- "$(cell "$a")")" ] && \
-     [ "$(row_get "$state" "## Owner decisions" 3 "$(cell "$q")" 2)" = "$(cell "$by")" ]; then
-    echo "decision: already recorded"; return 0
-  fi
-  n=$(( $(table_rows "$state" "## Owner decisions" "#") + 1 ))
-  table_add "$state" "## Owner decisions" "#" "| $n | $(cell "$by") | $(cell "$q") | $(cell "$a") |"
-  echo "decision: #$n"
+  [ -n "$by" ] && [ $# -ge 4 ] && [ $(( ($# - 2) % 2 )) = 0 ] || \
+    die "usage: decision RUN_DIR ASKED_BY QUESTION ANSWER [QUESTION ANSWER ...]"
+  shift 2
+  while [ $# -gt 0 ]; do
+    q="$1"; a="$2"; shift 2
+    [ -n "$q" ] && [ -n "$a" ] || die "QUESTION and ANSWER must not be empty"
+    if [ -n "$(row_get "$state" "## Owner decisions" 3 "$(cell "$q")" 4 | grep -Fx -- "$(cell "$a")")" ] && \
+       [ "$(row_get "$state" "## Owner decisions" 3 "$(cell "$q")" 2)" = "$(cell "$by")" ]; then
+      out="$out${sep}already recorded"
+    else
+      n=$(( $(table_rows "$state" "## Owner decisions" "#") + 1 ))
+      table_add "$state" "## Owner decisions" "#" "| $n | $(cell "$by") | $(cell "$q") | $(cell "$a") |"
+      out="$out$sep#$n"
+    fi
+    sep=", "
+  done
+  echo "decision: $out"
 }
 
+# learn RUN_DIR FROM LEARNING [LEARNING ...]: one row per learning; repeats skipped.
 cmd_learn() {
-  local run="${1:-}" from="${2:-}" text="${3:-}" state n
+  local run="${1:-}" from="${2:-}" state n text out="" sep=""
   state=$(state_of "$run")
-  [ -n "$from" ] && [ -n "$text" ] || die "usage: learn RUN_DIR FROM LEARNING"
-  if [ "$(row_get "$state" "## Candidate learnings" 3 "$(cell "$text")" 2)" = "$(cell "$from")" ]; then
-    echo "learning: already recorded"; return 0
-  fi
-  n=$(( $(table_rows "$state" "## Candidate learnings" "#") + 1 ))
-  table_add "$state" "## Candidate learnings" "#" "| $n | $(cell "$from") | $(cell "$text") | |"
-  echo "learning: #$n"
+  [ -n "$from" ] && [ $# -ge 3 ] || die "usage: learn RUN_DIR FROM LEARNING [LEARNING ...]"
+  shift 2
+  for text in "$@"; do
+    [ -n "$text" ] || continue
+    if [ "$(row_get "$state" "## Candidate learnings" 3 "$(cell "$text")" 2)" = "$(cell "$from")" ]; then
+      out="$out${sep}already recorded"
+    else
+      n=$(( $(table_rows "$state" "## Candidate learnings" "#") + 1 ))
+      table_add "$state" "## Candidate learnings" "#" "| $n | $(cell "$from") | $(cell "$text") | |"
+      out="$out$sep#$n"
+    fi
+    sep=", "
+  done
+  echo "learning: $out"
 }
 
 cmd_mark() {
