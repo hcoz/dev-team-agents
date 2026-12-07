@@ -50,7 +50,7 @@ Rules for every role:
 
 - The Developer works in an isolated git worktree. It commits on its own branch there, and never pushes or merges. A new worktree starts from the default branch, so a later task in the same run either resumes the same Developer, or passes `START_FROM: <head commit of the previous task>` to a fresh one, which fast-forwards to it first.
 - Write scope is enforced per role by the `guard-write.sh` PreToolUse hook in each agent's frontmatter: it allows exactly the paths in §2 (plus the role's own agent memory) and blocks the rest. `guard-bash.sh` does the same for shell commands: no push, history rewrites, publishing, deploys, privilege escalation or secret reads for anyone, plus per-role git limits. A blocked call returns its reason: change course or report `BLOCKED`, never work around a guard.
-- After each Developer call the Orchestrator adds a row to the *Code* table in `state.md`: task, Developer agent ID, worktree path, branch, base commit (the commit the branch started from) and head commit. The last row's branch holds the whole run and is the one merged.
+- After each Developer call the Orchestrator's `run-state after` adds or updates the *Code* row in `state.md`: task, Developer agent ID, worktree path, branch, base commit (the commit the branch started from) and head commit, read from the worktree. The last row's branch holds the whole run and is the one merged.
 - The Tester works in the same worktree and reviews `git diff <base>..<head>`. It may add or fix test files and commits them separately as `test: …`. It never edits production source. A defect in production code becomes a finding.
 - Only the Orchestrator merges, and only after Gate 3 approval.
 
@@ -100,11 +100,11 @@ Do not paste file contents, diffs or logs into the reply.
 
 ## 7. Run state and usage
 
-- Only the Orchestrator writes `state.md`. All counting goes through `scripts/run-state.sh` (in this skill's folder): run folders, budgets, usage rows and rework caps.
-- After every agent call, `run-state.sh usage` adds a usage-log row (agent, agent ID, step, model, tokens, duration, rework round, status). The figures are summed from the subagent's transcript, because the Agent tool result only reports the final request's tokens.
+- Only the Orchestrator writes `state.md`, and `scripts/run-state.sh` (in this skill's folder) owns its tables and fields: run folders, budgets, usage rows, rework caps, *Current step*, *Status*, and the *Code*, *Gates*, *Owner decisions* and *Candidate learnings* rows (`prep`, `after`, `gate`, `decision`, `learn`). The Orchestrator edits only free text by hand.
+- After every agent call, `run-state.sh after` adds a usage-log row (agent, agent ID, step, model, tokens, duration, rework round, status). The figures are summed from the subagent's transcript, because the Agent tool result only reports the final request's tokens.
 - **All spend counts, the Orchestrator's own included.** `budget`, `usage`, `check` and `ack-soft` also add the Orchestrator session's new requests since the run started (from `CLAUDE_CODE_SESSION_ID`'s transcript) to one `orchestrator` row per session. The budgets apply to *Spent so far* = *Subagents* + *Orchestrator*.
-- Before each call the Orchestrator runs `run-state.sh check` and acts on its `level:` line.
-- When a run resumes, `state.md` is the source of truth for the current step, gate results, counters and worktree.
+- Before each call the Orchestrator runs `run-state.sh prep`, which checks the budget, and acts on its `level:`.
+- When a run resumes, `state.md` is the source of truth for the current step, gate results, counters and worktree. `run-state.sh status` prints it in brief.
 
 ## 8. Learnings
 

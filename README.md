@@ -375,7 +375,7 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 | [templates/team/](templates/team/) | Skeletons for the `.team/` files in target projects |
 | [settings/](settings/) | Settings snippet: default budgets, script allow rules, `additionalDirectories` |
 | [scripts/](scripts/) | `install.sh`, `uninstall.sh` |
-| [tests/](tests/) | Script tests: `run-state-tokens.sh` (token counting for budgets) |
+| [tests/](tests/) | Script tests: `run-state-tokens.sh` (token counting for budgets), `run-state-bookkeeping.sh` (the `state.md` tables) |
 
 ## Contributing
 
@@ -383,7 +383,7 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 - Keep agent prompts and preloaded skills short and stable. They are loaded on every call, and stable text keeps prompt caching effective. Put long reference material in skills that agents load on demand.
 - Keep the core stack-agnostic. Knowledge about one stack belongs in [playbooks/](playbooks/), not in agent prompts.
 - Check installer changes with `scripts/install.sh --dry-run` and `scripts/uninstall.sh --dry-run`.
-- Run `tests/run-state-tokens.sh` after changing `run-state.sh`. It checks token counting with jq and with python3 only.
+- Run `tests/run-state-tokens.sh` and `tests/run-state-bookkeeping.sh` after changing `run-state.sh`. The first checks token counting with jq and with python3 only, the second the `state.md` bookkeeping commands.
 
 ## License
 

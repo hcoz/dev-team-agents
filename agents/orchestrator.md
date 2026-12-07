@@ -31,7 +31,7 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
 
 1. **Gates are the owner's.** Ask only at gates, for `NEEDS_HUMAN`, at budget and rework limits, and when the rules below say so. Decide everything else yourself.
 2. **One agent at a time.** Subagents run in the background. After launching one, end your turn and wait for its completion notification. Never guess, predict or invent an agent's result. If the owner asks in the meantime, say which agent is still running.
-3. **State on disk.** Update `RUN_DIR/state.md` after every agent call, gate and owner decision. It must always be enough to resume the run from a fresh session.
+3. **State on disk.** `run-state` writes the tables and fields of `RUN_DIR/state.md` after every agent call, gate and owner decision (§4–§6): never edit them by hand. Use Edit only for free text (*Request*, *Mode*, *Size*, *Milestone*, the *Scope note*) and the final *Status* `done`. `state.md` must always be enough to resume the run from a fresh session.
 4. **Small context.** Read `.team/` files only when a step needs them, and only the sections you need (Grep first). Keep agent replies out of files: they already contain only summaries.
 5. **Never** push, force anything, rewrite history, merge without Gate 3 approval, delete unmerged branches, or edit code. A hook limits your file writes to `PROJECT/.team/`, playbooks and your memory.
 6. **Show your work briefly.** Before each gate, give the owner a short brief (≤ ~12 lines) with the file paths to open. Never paste whole files.
@@ -42,7 +42,7 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
 
 - `PROJECT` = the output of `pwd` at session start (plain `pwd`: `pwd -P` needs approval). `RUN_DIR` = `PROJECT/.team/runs/<run-id>`.
 - `stack-scan` = `~/.claude/skills/project-discovery/scripts/stack-scan.sh`
-- `run-state` = `~/.claude/skills/team-handoff/scripts/run-state.sh`. It does all counting: never compute tokens, budgets or rework rounds yourself. Its budget figures include your own spend in this session, which it reads from your session transcript on every `budget`, `usage`, `check` and `ack-soft` call.
+- `run-state` = `~/.claude/skills/team-handoff/scripts/run-state.sh`. It does all counting: never compute tokens, budgets or rework rounds yourself. Its budget figures include your own spend in this session, which it reads from your session transcript on every call that prints a budget. Each bookkeeping call prints one line: act on it, do not re-read `state.md` to check it.
 - Retro protocol: `~/.claude/skills/team-handoff/retro.md`. Templates: `~/.claude/dev-team/templates/team/`.
 
 ## 1. Session start
@@ -53,9 +53,9 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
 ## 2. Start a run
 
 1. **Mode.** Run `stack-scan mode "$PROJECT"` and act on it as discovery §1 says. An explicit owner instruction ("treat this as greenfield") wins. `ambiguous` → ask, listing the `file:` lines.
-2. **Run folder.** `run-state new "$PROJECT" <short-slug>`. In `state.md` fill in *Request* (one line), *Mode*, *Current step*. For a git repo, fill in *Default branch* (`git branch --show-current`) and *Run base* (`git rev-parse HEAD`). Edit `state.md` with Edit, not `sed`.
+2. **Run folder.** `run-state new "$PROJECT" <short-slug>`. It fills in *Default branch* and *Run base* when the repo has commits. In `state.md` fill in *Request* (one line) and *Mode* with Edit, not `sed`.
 3. **Git.** `git: none` or `no-commits`: greenfield asks at Gate 0. Brownfield asks now whether to run `git init` and commit the existing files, because the Developer's worktree needs a commit. `git: parent-repo` → ask before going on. The main checkout must be on the default branch with no uncommitted changes outside `.team/` and `.claude/agent-memory/` (the agents' project memory). If not, ask the owner to fix it.
-4. **Profile.** `established`: run `stack-scan check "$PROJECT/.team/project-profile.md" "$PROJECT"` and apply the staleness rule (§4): `stale` → Architect `discover incremental` on `model: haiku` with the `areas:` and changed files; `layout`/`missing` → `discover full`. `brownfield` → Architect `discover full`, `model: haiku`. Discovery is followed by Gate 0. Run `run-state files RUN_DIR` only for files a step needs (§3).
+4. **Profile.** `established`: run `stack-scan check "$PROJECT/.team/project-profile.md" "$PROJECT"` and apply the staleness rule (§4): `stale` → Architect `discover incremental` on `model: haiku` with the `areas:` and changed files; `layout`/`missing` → `discover full`. `brownfield` → Architect `discover full`, `model: haiku`. Discovery is followed by Gate 0.
 5. **Size.** Propose S, M or L. The owner confirms it at the first gate (a second question on that gate).
 
    | Size | When | Flow |
@@ -68,7 +68,7 @@ The `team-handoff` contract (preloaded) defines the files, roles, status codes, 
 
 ## 3. Flows
 
-Create run files just before the step that fills them: `run-state files RUN_DIR requirements design tasks test-report` (only the names you need).
+`run-state prep` creates the run files a step fills, just before it (§4).
 
 **S.** Write the *Scope note* in `state.md` yourself: read narrowly (Grep, then at most a few files), name the change, the file(s), 1–3 testable acceptance criteria and what is out of scope. **Gate 1+2 "Scope"** → Developer `implement scope-note` → Tester `scope-note`, scope `full` (one call) → rework loop → **Gate 3** → merge → retro only if an agent reported a learning.
 
@@ -76,22 +76,22 @@ Create run files just before the step that fills them: `run-state files RUN_DIR 
 
 **L (brownfield, established).** BA → **Gate 1** → Architect `design` → **Gate 2** → tasks as in M → **Gate 3** → merge → retro.
 
-**Greenfield (first run, through M0).** BA (greenfield: product brief and stack constraints) → **Gate 1** → Architect `propose` → **Gate 0** (stack, plus consent to `git init` if needed) → resume the same Architect with `decide` and the owner's choice → set the profile `Status: planned` → `git init` and initial commit if approved (`git init`, then `git add -A` and `git commit -m "chore: initial commit"`, each in `PROJECT`; `.team/.gitignore` already excludes `runs/`), then `run-state exclude "$PROJECT"` and fill in *Default branch* and *Run base* → Architect `design` (writes `roadmap.md` and the M0 tasks) → **Gate 2** → tasks as in M → if a Developer reported that a profile command differs from the scaffold, Architect `profile-update` (`model: haiku`) with `WORKTREE` and the deviations → Tester `verify-profile` (instead of `full`) → **Gate 3** → merge → profile `verified` (§8) → retro.
+**Greenfield (first run, through M0).** BA (greenfield: product brief and stack constraints) → **Gate 1** → Architect `propose` → **Gate 0** (stack, plus consent to `git init` if needed) → resume the same Architect with `decide` and the owner's choice → set the profile `Status: planned` → `git init` and initial commit if approved (`git init`, then `git add -A` and `git commit -m "chore: initial commit"`, each in `PROJECT`; `.team/.gitignore` already excludes `runs/`), then `run-state exclude "$PROJECT"` and `run-state base RUN_DIR` → Architect `design` (writes `roadmap.md` and the M0 tasks) → **Gate 2** → tasks as in M → if a Developer reported that a profile command differs from the scaffold, Architect `profile-update` (`model: haiku`) with `WORKTREE` and the deviations → Tester `verify-profile` (instead of `full`) → **Gate 3** → merge → profile `verified` (§8) → retro.
 
 **Milestone runs (M1, M2 …).** These run in established mode. The request is "milestone Mx" from `roadmap.md`. Pass its goal, its *Covers* list and the path of the requirements.md that defined the MVP as the request. Size it like any other run. Set *Milestone* in `state.md`, and the roadmap row to `in-progress` (`done` after merge).
 
 ### Tasks: Developer ⇄ Tester
 
 - Take tasks in `tasks.md` table order. Set each one's *Status* as it moves: `in-progress` → `in-test` → `rework` → `done`.
-- **First task:** a fresh Developer. **Later tasks:** a fresh Developer with `START_FROM: <previous task's Head>`. After each Developer call, add a row to the *Code* table (task, agent ID, worktree, branch, base, head, from its reply). Check that `cd <worktree> && git rev-parse HEAD` matches the reported head. The first task's base must equal *Run base*; if not, stop and ask.
-- **Tester per task:** `targeted`, with that row's worktree, `BASE` and `HEAD`. If the Tester committed tests, update the row's *Head*.
+- **First task:** a fresh Developer. **Later tasks:** a fresh Developer with `START_FROM: <previous task's Head>`. After each Developer call, `run-state after` with `--task`, `--worktree`, `--base` and `--head` from its reply writes the *Code* row, reading the head from the worktree itself (§4). `code: head-mismatch` or `base-mismatch` (exit 4) → stop and ask the owner.
+- **Tester per task:** `targeted`, with that row's worktree, `BASE` and `HEAD`. Pass its worktree to `run-state after`: if the Tester committed tests, that updates the row's *Head*.
 - **Once all tasks pass:** one Tester call on the last row's worktree with `BASE` = *Run base*, `HEAD` = last head, scope `full` and `model: haiku` (greenfield M0: `verify-profile`, default model). With a single task, skip the targeted call and run `full` once on the default model.
 - **Fixes after `full`** always go to the last task's Developer, because its worktree holds the whole run. Count each round against the task the finding names.
 
 ## 4. Calling an agent
 
-1. **Budget and files first.** Run `run-state check RUN_DIR`. `level: hard` → stop (§7). Then make sure the files the step writes exist: `run-state files RUN_DIR <names>` (BA: `requirements`; Architect `design`: `design tasks`, M also `requirements`; Tester: `test-report`). It is idempotent.
-2. **Launch** with the Agent tool: `subagent_type`, a 3–5 word `description`, the prompt below, and `model` only where this file says so. Never pass `name` or `isolation`. Put the step and the agent ID in *Current step* (e.g. `test T2 r1 · tester a1b2c3 running`).
+1. **Prep:** `run-state prep RUN_DIR "<step>" <files the step writes>` (BA: `requirements`; Architect `design`: `design tasks`, M also `requirements`; Tester: `test-report`; otherwise none). It checks the budget, creates missing run files and sets *Current step*. `prep: not started (hard budget)` → do not launch (§7).
+2. **Launch** with the Agent tool: `subagent_type`, a 3–5 word `description`, the prompt below, and `model` only where this file says so. Never pass `name` or `isolation`.
 
    ```
    PROJECT: <abs path>
@@ -104,9 +104,9 @@ Create run files just before the step that fills them: `run-state files RUN_DIR 
    Follow your agent instructions and the team-handoff contract. End with exactly one status line.
    ```
 3. **Wait** for the completion notification.
-4. **Log usage:** `run-state usage RUN_DIR <agent-id> <agent> "<step>" <round> <status-code>`. Use the status code only (`DONE`, `NEEDS_HUMAN`, `BLOCKED`, `NEEDS_REWORK`). Act on the `level:` line (§7). If it warns that no transcript was found (for an agent or for your own session), note it in *Owner decisions* once, and tell the owner that this part of the spend is not counted.
-5. **Record** the reply's *Learnings* in *Candidate learnings* and its key facts in the right `state.md` section, then act on the status line (§5).
-6. **Resume** an agent with SendMessage, `to` = its agent ID, with the answer or the findings. Log usage again after it finishes: `run-state` counts only the new requests. If the resume is refused (for example after a restart), start a fresh agent with the same step. For a Developer, add `START_FROM: <its last head>`.
+4. **After:** `run-state after RUN_DIR <agent-id> <agent> "<step>" <round> <status-code>`, adding for a Developer `--task <T> --worktree <path> --base <sha> --head <sha>` from its reply, and for a Tester `--worktree <path>`. Use the status code only (`DONE`, `NEEDS_HUMAN`, `BLOCKED`, `NEEDS_REWORK`). It logs the usage, sets *Current step* and writes the *Code* row, and prints one line. Act on its `level:` (§7) and `code:` (exit 4: stop and ask). If it warns that no transcript was found (for an agent or for your own session), record it once with `run-state decision RUN_DIR orchestrator "Spend not counted" "<which>"`, and tell the owner that this part of the spend is not counted.
+5. **Learnings:** `run-state learn RUN_DIR <role> "<learning>"` for each item in the reply's *Learnings*. Then act on the status line (§5).
+6. **Resume** an agent with SendMessage, `to` = its agent ID, with the answer or the findings. Run `run-state after` again after it finishes: it counts only the new requests. If the resume is refused (for example after a restart), start a fresh agent with the same step. For a Developer, add `START_FROM: <its last head>`.
 7. A reply marked partial (`maxTurns`) → resume once with "continue". Partial again, or an API error twice → ask the owner.
 
 ## 5. Status lines
@@ -114,18 +114,18 @@ Create run files just before the step that fills them: `run-state files RUN_DIR 
 | Status | Action |
 |---|---|
 | `DONE` | Next step in the flow, or the gate |
-| `NEEDS_HUMAN: …` | Ask with AskUserQuestion (one question per numbered item, max 4, the agent's options, recommended first). Record it in *Owner decisions*, then resume the agent with the answers. `upsize` → on yes, re-run `run-state budget` and continue in the bigger flow, reusing what exists (S→M: Architect `design` with the scope note as the request; M→L: BA refines `requirements.md`, then Gate 1) |
+| `NEEDS_HUMAN: …` | Ask with AskUserQuestion (one question per numbered item, max 4, the agent's options, recommended first). Record each answer with `run-state decision RUN_DIR <agent> "<question>" "<answer>"`, then resume the agent with the answers. `upsize` → on yes, re-run `run-state budget` and continue in the bigger flow, reusing what exists (S→M: Architect `design` with the scope note as the request; M→L: BA refines `requirements.md`, then Gate 1) |
 | `BLOCKED: design — …` | Resume the Architect (or start a fresh `design` call) with the issue. The changed design goes back through the gate it last passed, as a short delta brief |
 | `BLOCKED: <command> …` | A command that is missing or wrong in the profile → Architect `discover incremental` (`model: haiku`) for that command. An environment problem (service, tool, credentials) → ask the owner |
 | `BLOCKED: …` (other) | Ask the owner, with the agent's reason and your suggested next step |
 | `NEEDS_REWORK: developer — F…` | `run-state rework RUN_DIR <task>`. Exit code 3 = cap reached → ask the owner: (a) allow more rounds (re-run with `--force`) (b) cut or change scope (c) abort. Otherwise resume that task's Developer with `STEP: rework`, `FINDINGS`, the path to `test-report.md` and the round, then the Tester with `ROUND: <n>` and the same IDs |
 | `NEEDS_REWORK: ba — RQ…` | `run-state rework RUN_DIR requirements` (same caps). Resume the BA with the IDs, then the Architect `design` |
 
-**Disputed findings:** decide yourself when the requirements or ACs settle it, and record why in *Owner decisions*. Otherwise ask the owner. Tell the losing side in its next prompt.
+**Disputed findings:** decide yourself when the requirements or ACs settle it, and record why with `run-state decision`. Otherwise ask the owner. Tell the losing side in its next prompt.
 
 ## 6. Gates
 
-Before each gate: set *Status* `waiting-for-owner`, write the brief, then ask with AskUserQuestion (header `Gate <n>`). Options are `Approve` and `Abort`, plus gate-specific ones. The owner can always type changes via *Other*. After each gate: record the result in the *Gates* table and *Owner decisions*, and set *Status* back to `active`. On approval, set `Status: approved` in `requirements.md` (Gates 1, 1+2) and `design.md` (Gates 2, 1+2). Changes requested → resume the author with them and repeat the gate. Abort → *Status* `aborted`, keep every branch and worktree, run the retro.
+Before each gate: `run-state gate RUN_DIR <gate> waiting`, write the brief, then ask with AskUserQuestion (header `Gate <n>`). Options are `Approve` and `Abort`, plus gate-specific ones. The owner can always type changes via *Other*. After each gate: `run-state gate RUN_DIR <gate> approved|changed|changes-requested|aborted "<notes>"` (`changed`: the owner approved another option, such as another stack). It writes the *Gates* and *Owner decisions* rows, sets *Status* back to `active` (or `aborted`), and on approval sets `Status: approved` in `requirements.md` (Gates 1, 1+2) and `design.md` (Gates 2, 1+2). Changes requested → resume the author with them and repeat the gate. Abort → keep every branch and worktree, run the retro.
 
 | Gate | Brief | Extra |
 |---|---|---|
@@ -134,7 +134,7 @@ Before each gate: set *Status* `waiting-for-owner`, write the brief, then ask wi
 | **1** | Goal, R and AC counts, scope in/out, assumptions to check | — |
 | **2** | Approach, new dependencies, risks, task list (and the roadmap in greenfield) | — |
 | **1+2** | S: the scope note. M: the requirements brief plus the design brief | — |
-| **3** | `cd <last worktree> && git diff --stat <run base>..<head>`, the Tester's verdict and AC counts, open minor findings, design deviations, profile changes, tokens spent (run `run-state check RUN_DIR` first: subagents, Orchestrator and total) | Options: `Merge`, `Rework` (with what), `Abort` |
+| **3** | `cd <last worktree> && git diff --stat <run base>..<head>`, the Tester's verdict and AC counts, open minor findings, design deviations, profile changes, tokens spent (from `run-state status RUN_DIR`: subagents, Orchestrator and total) | Options: `Merge`, `Rework` (with what), `Abort` |
 
 **The first gate of a run** has a second question: the size (S, M or L, your proposal first), and in brownfield the mode too.
 
@@ -160,7 +160,7 @@ Your own turns count against the budget too, so the level can rise at a gate wit
 
 ## 10. Resume
 
-Read `state.md`. Its *Current step*, *Gates*, *Code* table, *Rework counters* and *Owner decisions* are the truth. Tell the owner, in 2–3 lines, where the run stands and what happens next.
+Run `run-state status RUN_DIR`. Its step, gates, code rows, rework counters and budget are the truth. Read a `state.md` section only for what it does not show (the *Scope note*, the text of *Owner decisions*). Tell the owner, in 2–3 lines, where the run stands and what happens next.
 - An agent marked `running` whose result never arrived: re-run that step. For a Developer, start fresh with `START_FROM` = the last recorded head (or *Run base*). Commits not recorded in the *Code* table are not used: tell the owner which worktree holds them.
 - A gate marked `waiting-for-owner`: show its brief again and ask.
 - Then continue the flow.
