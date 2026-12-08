@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/hcoz/dev-team-agents/discussions
+    about: Ask a question, share an idea or show what you built.
+  - name: Security vulnerability
+    url: https://github.com/hcoz/dev-team-agents/security/advisories/new
+    about: Report a vulnerability privately. Please do not open a public issue.

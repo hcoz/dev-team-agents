@@ -1,5 +1,9 @@
 # dev-team-agents
 
+[![CI](https://github.com/hcoz/dev-team-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/hcoz/dev-team-agents/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/hcoz/dev-team-agents)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/tag/hcoz/dev-team-agents?label=release)](https://github.com/hcoz/dev-team-agents/tags)
+
 A multi-agent software team for [Claude Code](https://claude.com/claude-code). It turns a rough request into a tested change, ready to merge. You approve the decisions that matter, and the agents do the rest.
 
 You give the team a rough request such as "add authentication" or "build a booking app for a small clinic". A Business Analyst, an Architect, a Developer and a Tester, coordinated by an Orchestrator, analyze it, design a solution, implement it and test it. The team stops for your approval at a few defined **gates** and settles everything else among the agents. Nothing is merged without your approval, and nothing is ever pushed.
@@ -25,7 +29,7 @@ The team works in two modes:
 
 Both modes produce the same file, `.team/project-profile.md`. After the first run the project is **established**, and every later request follows the same path whatever the project's origin.
 
-> **Status: v0.1.0.** Validated end to end in headless (`claude -p`) runs on macOS: a Node/Express project, a Python/Flask project and a greenfield Python API. Interactive sessions have not been validated yet (see [Known limitations](#known-limitations)).
+> **Status: v0.2.0.** Validated end to end in headless (`claude -p`) runs on macOS: a Node/Express project, a Python/Flask project and a greenfield Python API. Interactive sessions have not been validated yet (see [Known limitations](#known-limitations)).
 
 ## Contents
 
@@ -395,6 +399,8 @@ Uninstall removes the symlinks and moves copies to `~/.claude/dev-team-backups/<
 | [tests/](tests/) | Script tests: `run-state-tokens.sh` (token counting for budgets), `run-state-bookkeeping.sh` (the `state.md` tables) |
 
 ## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for ways to help, including adding a playbook for your stack. In short:
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) on short-lived branches.
 - Keep agent prompts and preloaded skills short and stable. They are loaded on every call, and stable text keeps prompt caching effective. Put long reference material in skills that agents load on demand.

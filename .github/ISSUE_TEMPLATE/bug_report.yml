@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work as the README says
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where in the flow
+      options:
+        - Installer / uninstaller
+        - Discovery (brownfield)
+        - Stack proposal (greenfield)
+        - BA / requirements
+        - Architect / design
+        - Developer
+        - Tester
+        - Gates / Orchestrator
+        - Budgets / token counting
+        - Guard hooks
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: dev-team-agents version
+      description: Release tag or commit hash
+    validations:
+      required: true
+  - type: input
+    id: claude
+    attributes:
+      label: Claude Code version and OS
+      placeholder: "2.1.295, macOS 15 / Ubuntu 24.04"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Session type
+      options:
+        - Interactive (claude --agent orchestrator)
+        - Headless (claude -p)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: State and logs
+      description: The run's `state.md`, or a hook log line (`DEV_TEAM_HOOK_LOG`). Remove anything private.
+      render: text
