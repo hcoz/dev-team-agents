@@ -15,6 +15,7 @@ body:
       label: Where in the flow
       options:
         - Installer / uninstaller
+        - Model presets / configuration
         - Discovery (brownfield)
         - Stack proposal (greenfield)
         - BA / requirements
@@ -22,8 +23,8 @@ body:
         - Developer
         - Tester
         - Gates / Orchestrator
-        - Budgets / token counting
-        - Guard hooks
+        - Budgets / token & cost counting
+        - Guard plugin
         - Other
     validations:
       required: true
@@ -35,10 +36,10 @@ body:
     validations:
       required: true
   - type: input
-    id: claude
+    id: runtime
     attributes:
-      label: Claude Code version and OS
-      placeholder: "2.1.295, macOS 15 / Ubuntu 24.04"
+      label: OpenCode version, model/provider, and OS
+      placeholder: "OpenCode 2.4.5, google/gemini-2.5-pro, macOS 15 / Ubuntu 24.04"
     validations:
       required: true
   - type: dropdown
@@ -46,13 +47,13 @@ body:
     attributes:
       label: Session type
       options:
-        - Interactive (claude --agent orchestrator)
-        - Headless (claude -p)
+        - Interactive (opencode / opencode mini --agent orchestrator)
+        - Headless (opencode run --agent orchestrator)
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
       label: State and logs
-      description: The run's `state.md`, or a hook log line (`DEV_TEAM_HOOK_LOG`). Remove anything private.
+      description: The run's `state.md`, or a guard log line (`DEV_TEAM_HOOK_LOG`). Remove anything private.
       render: text

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # run-state-bookkeeping.sh: regression test for the state.md bookkeeping commands in run-state.sh
-# (new, base, budget, prep, after, rework, gate, decision, learn, mark, profile-results, status).
+# (new, base, exclude, worktree, budget, prep, after, rework, gate, decision, learn, mark,
+#  profile-results, status).
 #
 #   tests/run-state-bookkeeping.sh
 #
-# Builds a throwaway Claude config dir and a git project with a Developer worktree, creates a run from
-# the real templates, and checks each command on it: one row per fact, idempotent repeats, a bad
-# worktree path, a head mismatch, base checks for the first and later tasks, task statuses in
-# tasks.md, the hard-budget stop, the status summary after a full sequence (and before git exists),
-# the Plan gate of greenfield M, mark, and copying the Tester's command results into the profile.
+# Builds a throwaway mock export dir and a git project with .team/worktrees/, creates a run from
+# the real templates, and checks each command on it: one row per fact, idempotent repeats, worktree
+# creation/reuse/chaining/collision avoidance, a bad worktree path, a head mismatch, base checks
+# for the first and later tasks, task statuses in tasks.md, the hard-budget stop, the status
+# summary after a full sequence (and before git exists), the Plan gate of greenfield M, mark, and
+# copying the Tester's command results into the profile.
 # Exit code 0 when every check passes. Works with macOS bash 3.2.
 
 set -u
@@ -30,6 +32,8 @@ contains() { # contains NAME NEEDLE HAYSTACK
 }
 # One-line output: "key: value · key: value". Print the value of KEY.
 f1() { printf '%s\n' "$2" | awk -v k="$1: " '{ n = split($0, a, " · "); for (i = 1; i <= n; i++) { p = index(a[i], k); if (p) { print substr(a[i], p + length(k)); exit } } }'; }
+# Key-value multiline output: "key: value".
+kv() { printf '%s\n' "$2" | awk -v k="$1:" '$1 == k { print $2; exit }'; }
 # Data rows of the table under SECTION whose first header cell is HEADER.
 rows() {
   awk -v sec="$2" -v hdr="$3" -F'|' '
@@ -48,28 +52,55 @@ cellof() { # cellof FILE SECTION FIRST_CELL COL
 }
 header() { awk -v key="$2" -F'|' '/^## / { exit } { gsub(/^[ \t]+|[ \t]+$/, "", $2); gsub(/^[ \t]+|[ \t]+$/, "", $3) } $2 == key { print $3; exit }' "$1"; }
 
-CFG="$TMP/cfg"; PROJECT="$TMP/project"; SID="11111111-2222-3333-4444-555555555555"
-DEV="a0123456789abcdef"; TESTER="b0123456789abcdef"
-mkdir -p "$CFG/projects/p/$SID/subagents" "$PROJECT"
-rs() { CLAUDE_CONFIG_DIR="$CFG" DEV_TEAM_HOME="$REPO" DEV_TEAM_COUNT_SESSION=0 "$RUN_STATE" "$@"; }
+EXPDIR="$TMP/exports"; PROJECT="$TMP/project"
+DEV="ses_dev_0123456789"; TESTER="ses_tst_0123456789"
+mkdir -p "$EXPDIR" "$PROJECT"
+
+MOCK="$TMP/mock-export.sh"
+cat > "$MOCK" <<MOCK
+#!/usr/bin/env bash
+f="$EXPDIR/\$1.json"
+[ -f "\$f" ] || exit 1
+cat "\$f"
+MOCK
+chmod +x "$MOCK"
+
+rs() { DEV_TEAM_HOME="$REPO" DEV_TEAM_EXPORT_CMD="$MOCK" DEV_TEAM_COUNT_SESSION=0 "$RUN_STATE" "$@"; }
 gitq() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
 
 (cd "$PROJECT" && git init -q -b main && echo one > a.txt && git add a.txt && gitq commit -q -m init)
 BASE_SHA=$(cd "$PROJECT" && git rev-parse HEAD)
 
-NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
-rec() { printf '{"type":"assistant","isSidechain":true,"timestamp":"%s","message":{"id":"%s","model":"claude-test","usage":{"input_tokens":%s,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":%s}}}\n' "$NOW" "$1" "$2" "$3"; }
-rec msg_d 100 10 > "$CFG/projects/p/$SID/subagents/agent-$DEV.jsonl"      # 100 + 5*10 = 150
-rec msg_t 20 2 > "$CFG/projects/p/$SID/subagents/agent-$TESTER.jsonl"     # 20 + 5*2 = 30
+NOW_MS=$(( $(date +%s) * 1000 ))
+write_export() { # write_export SID MSG_ID INP OUT COST
+  cat > "$EXPDIR/$1.json" <<JSON
+{
+  "info": { "id": "$1", "directory": "$PROJECT" },
+  "messages": [
+    { "info": { "id": "$2", "role": "assistant", "providerID": "google", "modelID": "gemini-2.5-pro",
+                "time": { "created": $NOW_MS, "completed": $((NOW_MS + 1000)) },
+                "tokens": { "input": $3, "output": $4, "reasoning": 0, "cache": { "read": 0, "write": 0 } },
+                "cost": $5 } }
+  ]
+}
+JSON
+}
+write_export "$DEV" msg_d 100 10 0.0030      # 100 + 5*10 = 150
+write_export "$TESTER" msg_t 20 2 0.0010     # 20 + 5*2 = 30
 
-echo "new and base"
+echo "new, exclude and base"
 out=$(rs new "$PROJECT" bookkeeping --request "add todos | list them" --mode brownfield)
-RUN=$(printf '%s\n' "$out" | awk '$1 == "run_dir:" { print $2 }')
+RUN=$(kv run_dir "$out")
 STATE="$RUN/state.md"
 check "new fills Request (pipe escaped)" '| Request | add todos \| list them |' "$(grep -m1 '^| Request |' "$STATE")"
 check "new fills Mode" brownfield "$(header "$STATE" Mode)"
 check "new sets Milestone n/a" n/a "$(header "$STATE" Milestone)"
 check "new sets Current step" start "$(header "$STATE" "Current step")"
+check ".team/.gitignore ignores runs/" 1 "$(grep -cx 'runs/' "$PROJECT/.team/.gitignore")"
+check ".team/.gitignore ignores worktrees/" 1 "$(grep -cx 'worktrees/' "$PROJECT/.team/.gitignore")"
+out=$(rs exclude "$PROJECT")
+check "exclude reports /.team/worktrees/" "excluded: /.team/worktrees/" "$out"
+check ".git/info/exclude has /.team/worktrees/" 1 "$(grep -cx '/.team/worktrees/' "$PROJECT/.git/info/exclude")"
 out=$(rs new "$PROJECT" x --mode sideways 2>&1); rc=$?
 check "new rejects an unknown mode" 2 "$rc"
 check "new fills Run base" "$BASE_SHA" "$(cellof "$STATE" "## Code" "Run base" 2)"
@@ -93,9 +124,21 @@ contains "prep is idempotent" "created [ ] existing [ design ]" "$out"
 out=$(rs prep "$RUN" "x" bogus 2>&1); rc=$?
 check "prep rejects an unknown file" 2 "$rc"
 
-echo "after: developer"
-WT="$PROJECT/.claude/worktrees/t1"
-(cd "$PROJECT" && git worktree add -q -b dev-team/t1 "$WT" && cd "$WT" && echo two >> a.txt && gitq commit -q -am t1)
+echo "worktree and after: developer"
+out=$(rs worktree "$PROJECT" T1)
+WT=$(kv worktree "$out")
+check "worktree created under .team/worktrees/t1" "$PROJECT/.team/worktrees/t1" "$WT"
+check "worktree branch" dev-team/t1 "$(kv branch "$out")"
+check "worktree base" "$BASE_SHA" "$(kv base "$out")"
+# Calling worktree again for T1 on the same base is idempotent.
+out2=$(rs worktree "$PROJECT" T1)
+check "worktree repeat reuses path" "$WT" "$(kv worktree "$out2")"
+check "worktree repeat reuses branch" dev-team/t1 "$(kv branch "$out2")"
+# Invalid START_FROM fails with exit 2.
+rs worktree "$PROJECT" bad-start not-a-commit >/dev/null 2>&1; rc=$?
+check "worktree rejects invalid START_FROM" 2 "$rc"
+
+(cd "$WT" && echo two >> a.txt && gitq commit -q -am t1)
 HEAD1=$(cd "$WT" && git rev-parse HEAD)
 out=$(rs after "$RUN" "$DEV" developer "implement T1" 0 DONE --task T1 --worktree "$WT" --base "$BASE_SHA")
 check "developer tokens" 150 "$(f1 tokens "$out")"
@@ -131,7 +174,8 @@ check "tester head update" "T1 head ${HEAD1:0:7} -> ${HEAD2:0:7}" "$(f1 code "$o
 check "tester keeps the developer ID" "$DEV" "$(cellof "$STATE" "## Code" T1 2)"
 check "tester tokens" 30 "$(f1 tokens "$out")"
 check "spent" 180 "$(cellof "$STATE" "## Budget" "Spent so far" 2)"
-check "tester DONE sets in-test tasks to done" done "$(taskst T1)"
+check "cost accumulated" 0.0040 "$(cellof "$STATE" "## Budget" "Cost (USD)" 2)"
+check "tester DONE sets in-test tasks to done" "done" "$(taskst T1)"
 check "tester DONE leaves todo tasks" todo "$(taskst T2)"
 mkdir -p "$TMP/other" && (cd "$TMP/other" && git init -q && echo x > x && git add x && gitq commit -q -m x)
 out=$(rs after "$RUN" "$TESTER" tester "targeted T9" 0 DONE --worktree "$TMP/other"); rc=$?
@@ -166,13 +210,16 @@ echo "status"
 out=$(rs status "$RUN")
 contains "status: code row" "code: T1 · dev $DEV · $WT · dev-team/t1 · ${BASE_SHA:0:7}..${HEAD2:0:7}" "$out"
 contains "status: gates" "1 Requirements approved · 2 Design merged into 1" "$out"
-contains "status: budget" "spent: 180 (subagents 180, orchestrator 0) · soft: 1800000 · hard: 3600000 · level: ok" "$out"
+contains "status: budget" "spent: 180 (subagents 180, orchestrator 0) · cost: \$0.0040 · soft: 1800000 · hard: 3600000 · level: ok" "$out"
 contains "status: counts" "decisions: 2 · learnings: 1" "$out"
 
-echo "later task base"
-DEV2="c0123456789abcdef"; rec msg_d2 10 0 > "$CFG/projects/p/$SID/subagents/agent-$DEV2.jsonl"
-WT2="$PROJECT/.claude/worktrees/t2"
-(cd "$PROJECT" && git worktree add -q -b dev-team/t2 "$WT2" "$HEAD2" && cd "$WT2" && echo three >> a.txt && gitq commit -q -am t2)
+echo "later task base (chained worktree)"
+DEV2="ses_dev_2222222222"; write_export "$DEV2" msg_d2 10 0 0
+out=$(rs worktree "$PROJECT" T2 "$HEAD2")
+WT2=$(kv worktree "$out")
+check "chained worktree path" "$PROJECT/.team/worktrees/t2" "$WT2"
+check "chained worktree base is HEAD2" "$HEAD2" "$(kv base "$out")"
+(cd "$WT2" && echo three >> a.txt && gitq commit -q -am t2)
 HEAD3=$(cd "$WT2" && git rev-parse HEAD)
 rs prep "$RUN" "implement T2" --task T2 >/dev/null
 check "prep --task with an escaped pipe in the title" in-progress "$(taskst T2)"
@@ -182,8 +229,8 @@ check "later task's base is the previous head" "$HEAD2" "$(cellof "$STATE" "## C
 check "T2 in-test" in-test "$(taskst T2)"
 out=$(rs rework "$RUN" T2)
 check "rework sets the task status" rework "$(taskst T2)"
-DEV3="d0123456789abcdef"; rec msg_d3 10 0 > "$CFG/projects/p/$SID/subagents/agent-$DEV3.jsonl"
-WT3="$PROJECT/.claude/worktrees/t3"
+DEV3="ses_dev_3333333333"; write_export "$DEV3" msg_d3 10 0 0
+WT3="$PROJECT/.team/worktrees/t3"
 (cd "$PROJECT" && git worktree add -q -b dev-team/t3 "$WT3" "$BASE_SHA" && cd "$WT3" && echo four >> a.txt && gitq commit -q -am t3)
 out=$(rs after "$RUN" "$DEV3" developer "implement T3" 0 DONE --task T3 --worktree "$WT3" --base "$BASE_SHA"); rc=$?
 check "later task not started from the previous head exits 4" 4 "$rc"
@@ -198,10 +245,17 @@ contains "prep stops at hard" "prep: not started (hard budget)" "$out"
 check "hard: Current step unchanged" "implement T3 · developer $DEV3 DONE" "$(header "$STATE" "Current step")"
 check "hard: no file created" no "$([ -f "$RUN/test-report.md" ] && echo yes || echo no)"
 
-echo "first-task base mismatch"
+echo "first-task base mismatch and worktree collision avoidance"
 (cd "$PROJECT" && echo main >> a.txt && gitq commit -q -am "main moves on")
+MAIN2=$(cd "$PROJECT" && git rev-parse HEAD)
+# Existing .team/worktrees/t1 does not contain MAIN2 -> worktree allocates t1-2 cleanly.
+out_col=$(rs worktree "$PROJECT" T1)
+check "collision allocates suffixed path" "$PROJECT/.team/worktrees/t1-2" "$(kv worktree "$out_col")"
+check "collision allocates suffixed branch" dev-team/t1-2 "$(kv branch "$out_col")"
+check "collision starts from new HEAD" "$MAIN2" "$(kv base "$out_col")"
+
 out=$(rs new "$PROJECT" second)
-RUN2=$(printf '%s\n' "$out" | awk '$1 == "run_dir:" { print $2 }')
+RUN2=$(kv run_dir "$out")
 out=$(rs after "$RUN2" "$DEV" developer "implement T1" 0 DONE --task T1 --worktree "$WT" --base "$HEAD1"); rc=$?
 check "base mismatch exits 4" 4 "$rc"
 contains "base mismatch is reported" "base-mismatch" "$out"
@@ -281,7 +335,7 @@ check "failed becomes yes on a later pass" "yes $(date +%Y-%m-%d)" "$(cellof "$P
 echo "status before git"
 mkdir -p "$TMP/empty"
 out=$(rs new "$TMP/empty" fresh)
-RUN3=$(printf '%s\n' "$out" | awk '$1 == "run_dir:" { print $2 }')
+RUN3=$(kv run_dir "$out")
 out=$(rs status "$RUN3")
 contains "no placeholder for git" "git: default - · run base -" "$out"
 contains "no option list for gates" "gates: 0 Stack pending · 1 Requirements pending" "$out"

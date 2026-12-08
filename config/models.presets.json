@@ -1,0 +1,77 @@
+{
+  "role_tiers": {
+    "orchestrator": "standard",
+    "ba": "standard",
+    "architect": "strong",
+    "developer": "standard",
+    "tester": "standard"
+  },
+  "presets": {
+    "default": {
+      "description": "Unpinned — uses whatever default model is configured in OpenCode",
+      "tiers": {
+        "strong": null,
+        "standard": null
+      }
+    },
+    "gemini": {
+      "description": "Google Gemini (Pro for Architect, Flash for other roles)",
+      "tiers": {
+        "strong": "google/gemini-2.5-pro",
+        "standard": "google/gemini-2.5-flash"
+      }
+    },
+    "deepseek": {
+      "description": "DeepSeek (Reasoner for Architect, Chat for other roles)",
+      "tiers": {
+        "strong": "deepseek/deepseek-reasoner",
+        "standard": "deepseek/deepseek-chat"
+      }
+    },
+    "kimi": {
+      "description": "Moonshot Kimi via OpenRouter (Kimi K2.5 across roles)",
+      "tiers": {
+        "strong": "openrouter/moonshotai/kimi-k2.5",
+        "standard": "openrouter/moonshotai/kimi-k2.5"
+      }
+    },
+    "minimax": {
+      "description": "MiniMax via OpenRouter (MiniMax M2.5 across roles)",
+      "tiers": {
+        "strong": "openrouter/minimax/minimax-m2.5",
+        "standard": "openrouter/minimax/minimax-m2.5"
+      }
+    },
+    "openai": {
+      "description": "OpenAI (GPT-5 for Architect, GPT-5-mini for other roles)",
+      "tiers": {
+        "strong": "openai/gpt-5",
+        "standard": "openai/gpt-5-mini"
+      }
+    },
+    "anthropic": {
+      "description": "Anthropic (Opus for Architect, Sonnet for other roles)",
+      "tiers": {
+        "strong": "anthropic/claude-opus-4-5",
+        "standard": "anthropic/claude-sonnet-4-5"
+      }
+    },
+    "mixed": {
+      "description": "Mixed multi-provider (Gemini Pro Architect, DeepSeek Chat Developer, Gemini Flash others)",
+      "roles": {
+        "orchestrator": "google/gemini-2.5-flash",
+        "ba": "google/gemini-2.5-flash",
+        "architect": "google/gemini-2.5-pro",
+        "developer": "deepseek/deepseek-chat",
+        "tester": "google/gemini-2.5-flash"
+      }
+    },
+    "local": {
+      "description": "Free local models via Ollama (Qwen2.5-Coder 32B/14B)",
+      "tiers": {
+        "strong": "ollama/qwen2.5-coder:32b",
+        "standard": "ollama/qwen2.5-coder:14b"
+      }
+    }
+  }
+}

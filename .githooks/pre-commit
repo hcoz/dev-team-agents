@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Optional pre-commit hook for dev-team-agents (zero external dependencies).
+# Enable once with: git config core.hooksPath .githooks
+
+set -euo pipefail
+export LC_ALL=C
+
+REPO=$(git rev-parse --show-toplevel)
+cd "$REPO"
+
+echo "[pre-commit] bash -n on shell scripts..."
+for f in scripts/*.sh tests/*.sh skills/*/scripts/*.sh .githooks/*; do
+  [ -f "$f" ] || continue
+  bash -n "$f"
+done
+
+if command -v shellcheck >/dev/null 2>&1; then
+  echo "[pre-commit] shellcheck..."
+  shellcheck --severity=warning scripts/*.sh tests/*.sh skills/*/scripts/*.sh .githooks/*
+fi
+
+echo "[pre-commit] lint-prompts.py..."
+python3 tests/lint-prompts.py
+
+if command -v node >/dev/null 2>&1; then
+  echo "[pre-commit] guard.test.mjs..."
+  node --test tests/guard.test.mjs
+else
+  echo "[pre-commit] warning: node not on PATH; skipped tests/guard.test.mjs" >&2
+fi

@@ -10,7 +10,7 @@ Inputs from the Orchestrator: `PROJECT`, `RUN_DIR`, and a step: `propose` or `de
 ## Step `propose` (before Gate 0)
 
 1. **Read the drivers.** Read `$RUN_DIR/requirements.md`, which must be approved. Pull out what decides the stack: must-have requirements, non-functional requirements (load, latency, offline use, compliance), the *Stack constraints* section (languages the owner knows, hosting and budget, must use or avoid), and the deadline. Write them to *Drivers* with their IDs. If a constraint that would change the choice is missing, return `NEEDS_HUMAN` with a question and options. Do not assume an answer.
-2. **Check the evidence.** Read `~/.claude/dev-team/playbooks/*.md` for stacks this owner has used before, and your user memory. Record what you find under *Owner history* for each option.
+2. **Check the evidence.** Read `~/.config/opencode/dev-team/playbooks/*.md` for stacks this owner has used before, and `~/.config/opencode/dev-team/memory/orchestrator/rules.md` if it exists. Record what you find under *Owner history* for each option.
 3. **Build 2–3 options.**
    - **Option A is always the simplest stack that meets the requirements:** the fewest moving parts, in a language the owner knows where possible.
    - Option B trades something real against A, such as scalability, a different ecosystem or managed services. Add Option C only if it differs materially from both.
