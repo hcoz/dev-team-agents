@@ -1,6 +1,6 @@
 # TypeScript with Vite
 
-Last updated: 2026-11-19
+Last updated: 2026-12-08
 
 ## Discovery hints
 - Commands live in `package.json` scripts; Biome config in `biome.json`, Playwright in `playwright.config.ts`, CI in `.github/workflows/`.
@@ -25,6 +25,8 @@ Last updated: 2026-11-19
 - Vite, Vitest and Playwright types need `@types/node` under `tsc --noEmit` → list `@types/node` in the stack from the start (agent-test, 2026-11-19)
 - Biome formats with tabs by default → run `npm run format` after writing new files (agent-test, 2026-11-19)
 - `crypto.randomUUID` needs a secure context; a fake `http://` origin is not one → use numeric ids in the model (agent-test, 2026-11-19)
+- `tsc --noEmit` rejects CSS side-effect imports (`import "./style.css"`) → add `vite/client` to tsconfig `types` (test-todo-app, 2026-12-08)
 
 ## Used in
 - agent-test — 2026-11-19 — todo web app, M0 merged
+- test-todo-app — 2026-12-08 — todo web app, M0 merged (greenfield M)
