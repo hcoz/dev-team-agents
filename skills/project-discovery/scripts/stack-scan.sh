@@ -59,7 +59,7 @@ category() {
 # Files that still count as an empty (greenfield) directory: docs, notes, licenses, editor config.
 greenfield_ok() {
   local b="${1##*/}"
-  case "$1" in .claude/*|.vscode/*|.idea/*|.github/ISSUE_TEMPLATE/*) return 0 ;; esac
+  case "$1" in .opencode/*|.vscode/*|.idea/*|.github/ISSUE_TEMPLATE/*) return 0 ;; esac
   case "$b" in
     README*|LICENSE*|LICENCE*|COPYING*|NOTICE*|CHANGELOG*|CONTRIBUTING*|CODE_OF_CONDUCT*|SECURITY*|.gitignore|.gitattributes|.editorconfig|.DS_Store|*.md|*.txt|*.pdf|*.docx|*.rtf|*.png|*.jpg|*.jpeg|*.svg) return 0 ;;
   esac

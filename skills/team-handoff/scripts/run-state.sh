@@ -6,7 +6,11 @@
 #                                                 Request, Mode, Milestone (default n/a), and Default branch
 #                                                 and Run base if the repo has commits.
 #   run-state.sh base RUN_DIR                     Fill in Default branch and Run base (after git init).
-#   run-state.sh exclude PROJECT                  Keep .claude/worktrees/ out of git status (after git init).
+#   run-state.sh exclude PROJECT                  Keep .team/worktrees/ out of git status (after git init).
+#   run-state.sh worktree PROJECT TASK [START_FROM]
+#                                                 Create (or reuse) an isolated git worktree under
+#                                                 .team/worktrees/<slug> on branch dev-team/<slug>, starting
+#                                                 from START_FROM (default HEAD). Prints worktree, branch, base.
 #   run-state.sh files RUN_DIR NAME...            Add run files from templates if missing
 #                                                 (requirements design tasks test-report).
 #   run-state.sh active PROJECT                   List unfinished runs (active, waiting-for-owner, blocked).
@@ -15,15 +19,16 @@
 #                                                 values, else the profile's Budget overrides, else
 #                                                 DEV_TEAM_BUDGET_<SIZE>_SOFT|HARD, else built-in defaults.
 #   run-state.sh usage RUN_DIR AGENT_ID AGENT STEP ROUND STATUS
-#                                                 Add a usage-log row for one finished agent call, from the
-#                                                 subagent transcript; then print the budget check.
+#                                                 Add a usage-log row for one finished agent call, from
+#                                                 `opencode export <AGENT_ID>`; then print the budget check.
 #   run-state.sh check RUN_DIR                    Print the budget check.
 #
 # The Orchestrator's own spend is counted too. Every budget, usage, check and ack-soft call adds the
-# new requests of the calling session (CLAUDE_CODE_SESSION_ID) made since the run started, to one
-# usage-log row per session. A session whose transcript was recorded outside the project (an id
-# inherited from another Claude Code session) is not counted. Set DEV_TEAM_COUNT_SESSION=0 to skip
-# this (e.g. when running the script by hand from a session that is not the run's Orchestrator).
+# new requests of the calling session (DEV_TEAM_SESSION_ID, injected by dev-team-guard) made since
+# the run started, to one usage-log row per session. A session exported from another directory is
+# not counted. Set DEV_TEAM_COUNT_SESSION=0 to skip this (e.g. when running the script by hand).
+# Set DEV_TEAM_CACHE_INCLUDED_IN_INPUT=1 if a provider includes cache.read in tokens.input.
+# Set DEV_TEAM_EXPORT_CMD=/path/to/cmd to override `opencode export` (used by tests).
 #   run-state.sh ack-soft RUN_DIR                 Record that the owner chose to continue past the soft budget.
 #   run-state.sh rework RUN_DIR TASK [--force]    Start a rework round for TASK if both caps allow it; the
 #                                                 task's Status in tasks.md becomes rework.
@@ -59,11 +64,11 @@
 #                                                 the profile's Status to verified if no command failed.
 #   run-state.sh status RUN_DIR                   Compact summary of state.md, for briefs and resume.
 #
-# Budget check output: "spent: N", "subagents: N", "orchestrator: N", "soft: N", "hard: N",
-#   "level: ok|soft|hard". spent = subagents + orchestrator.
+# Budget check output: "spent: N", "subagents: N", "orchestrator: N", "cost: X.XXXX", "soft: N",
+#   "hard: N", "level: ok|soft|hard". spent = subagents + orchestrator.
 #   soft = soft budget reached and not yet acknowledged; hard = hard budget reached.
-# Tokens are input-token equivalents: input + 1.25 x cache writes + 0.1 x cache reads + 5 x output,
-# summed over every API request in a transcript that was not counted before.
+# Tokens are input-token equivalents: non-cached input + 1.25 x cache writes + 0.1 x cache reads
+#   + 5 x (output + reasoning), summed over every assistant message in an export not counted before.
 #
 # Exit codes: 0 ok, 2 usage or input error, 3 rework cap reached, 4 `after` did not write the Code row
 # (head mismatch, a base the worktree does not contain, or no row for the worktree). Works with macOS bash 3.2.
@@ -72,10 +77,14 @@
 set -euo pipefail
 export LC_ALL=C
 
-CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-TEMPLATES="${DEV_TEAM_HOME:-$CFG/dev-team}/templates/team"
+OPENCODE_DIR="${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
+DEV_TEAM_HOME="${DEV_TEAM_HOME:-$OPENCODE_DIR/dev-team}"
+TEMPLATES="$DEV_TEAM_HOME/templates/team"
 TASK_CAP="${DEV_TEAM_REWORK_TASK_CAP:-3}"
 RUN_CAP="${DEV_TEAM_REWORK_RUN_CAP:-8}"
+
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/run-state.XXXXXX")
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 die() { echo "error: $*" >&2; exit 2; }
 
@@ -182,20 +191,70 @@ is_number() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 
 # --- Commands -----------------------------------------------------------------------------------
 
-# Agent worktrees live in .claude/worktrees/: keep them out of git status, locally only
-# (.git/info/exclude, not the project's .gitignore). No-op outside a git repo.
+# Agent worktrees live in .team/worktrees/: keep them out of git status, locally only
+# (.git/info/exclude, in addition to .team/.gitignore). No-op outside a git repo.
 exclude_worktrees() {
   local exclude
   exclude=$(cd "$1" && git rev-parse --git-path info/exclude 2>/dev/null) || return 0
   case "$exclude" in /*) ;; *) exclude="$1/$exclude" ;; esac
   mkdir -p "$(dirname "$exclude")"
-  grep -qx '/.claude/worktrees/' "$exclude" 2>/dev/null || echo '/.claude/worktrees/' >> "$exclude"
+  grep -qx '/.team/worktrees/' "$exclude" 2>/dev/null || echo '/.team/worktrees/' >> "$exclude"
 }
 
 cmd_exclude() {
   [ -d "${1:-}" ] || die "usage: exclude PROJECT"
   exclude_worktrees "$1"
-  echo "excluded: /.claude/worktrees/"
+  echo "excluded: /.team/worktrees/"
+}
+
+cmd_worktree() {
+  local project="${1:-}" task="${2:-}" start_from="${3:-}" slug start_sha
+  [ -d "$project" ] && [ -n "$task" ] || die "usage: worktree PROJECT TASK [START_FROM]"
+  project=$(cd -P "$project" && pwd -P)
+  git -C "$project" rev-parse --verify -q HEAD >/dev/null 2>&1 || \
+    die "project has no git commits yet: $project"
+  slug=$(printf '%s' "$task" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//' | cut -c1-40)
+  [ -n "$slug" ] || die "usage: worktree PROJECT TASK [START_FROM] (TASK must contain letters or digits)"
+  if [ -n "$start_from" ]; then
+    start_sha=$(git -C "$project" rev-parse --verify -q "${start_from}^{commit}" 2>/dev/null) || \
+      die "START_FROM is not a commit in $project: $start_from"
+  else
+    start_sha=$(git -C "$project" rev-parse --verify -q HEAD 2>/dev/null)
+  fi
+
+  local team="$project/.team" wt_root="$project/.team/worktrees"
+  mkdir -p "$wt_root"
+  if ! grep -qx 'worktrees/' "$team/.gitignore" 2>/dev/null; then
+    echo 'worktrees/' >> "$team/.gitignore"
+  fi
+  exclude_worktrees "$project"
+
+  # Idempotent reuse when the exact worktree and branch already exist and contain start_sha.
+  local wt="$wt_root/$slug" branch="dev-team/$slug" cur_branch wt_head
+  if [ -d "$wt" ] && git -C "$wt" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    cur_branch=$(git -C "$wt" branch --show-current 2>/dev/null || true)
+    wt_head=$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null || true)
+    if [ "$cur_branch" = "$branch" ] && [ -n "$wt_head" ] && \
+       git -C "$wt" merge-base --is-ancestor "$start_sha" "$wt_head" 2>/dev/null; then
+      echo "worktree: $wt"
+      echo "branch: $branch"
+      echo "base: $start_sha"
+      return 0
+    fi
+  fi
+
+  # Avoid colliding with an existing directory or branch (e.g. from an earlier run).
+  local cand="$slug" n=2
+  while [ -e "$wt_root/$cand" ] || git -C "$project" show-ref --verify --quiet "refs/heads/dev-team/$cand"; do
+    cand="$slug-$n"
+    n=$((n + 1))
+  done
+  wt="$wt_root/$cand"
+  branch="dev-team/$cand"
+  git -C "$project" worktree add -q -b "$branch" "$wt" "$start_sha"
+  echo "worktree: $wt"
+  echo "branch: $branch"
+  echo "base: $start_sha"
 }
 
 cmd_new() {
@@ -243,6 +302,9 @@ cmd_new() {
   fi
   if ! grep -qx 'runs/' "$team/.gitignore" 2>/dev/null; then
     echo 'runs/' >> "$team/.gitignore"
+  fi
+  if ! grep -qx 'worktrees/' "$team/.gitignore" 2>/dev/null; then
+    echo 'worktrees/' >> "$team/.gitignore"
   fi
   exclude_worktrees "$project"
 
@@ -314,7 +376,7 @@ resolve_budget() {
 
 num_or_zero() { if is_number "${1:-}"; then echo "$1"; else echo 0; fi; }
 
-# Older state.md files have only "Spent so far": add the Subagents and Orchestrator rows.
+# Older state.md files may omit Subagents, Orchestrator or Cost (USD): add them before ack row.
 ensure_budget_rows() {
   local state="$1" spent
   if [ -z "$(table_get "$state" "## Budget" "Subagents")" ]; then
@@ -323,6 +385,9 @@ ensure_budget_rows() {
   fi
   if [ -z "$(table_get "$state" "## Budget" "Orchestrator")" ]; then
     table_add "$state" "## Budget" "" "| Orchestrator | 0 |" "Soft budget acknowledged"
+  fi
+  if [ -z "$(table_get "$state" "## Budget" "Cost (USD)")" ]; then
+    table_add "$state" "## Budget" "" "| Cost (USD) | 0.0000 |" "Soft budget acknowledged"
   fi
 }
 
@@ -337,15 +402,25 @@ add_spend() {
   table_set "$state" "## Budget" "Spent so far" "$((sub + orch))"
 }
 
+# add_cost STATE DELTA: add floating-point USD DELTA to the Budget's Cost (USD) row.
+add_cost() {
+  local state="$1" delta="$2" cur next
+  cur=$(table_get "$state" "## Budget" "Cost (USD)")
+  next=$(awk -v a="${cur:-0}" -v b="${delta:-0}" 'BEGIN { printf "%.4f\n", (a + 0) + (b + 0) }')
+  table_set "$state" "## Budget" "Cost (USD)" "$next"
+}
+
 budget_check() {
-  local state="$1" spent sub orch soft hard ack level=ok
+  local state="$1" spent sub orch cost soft hard ack level=ok
   spent=$(num_or_zero "$(table_get "$state" "## Budget" "Spent so far")")
   sub=$(num_or_zero "$(table_get "$state" "## Budget" "Subagents")")
   orch=$(num_or_zero "$(table_get "$state" "## Budget" "Orchestrator")")
+  cost=$(table_get "$state" "## Budget" "Cost (USD)")
+  cost=$(awk -v c="${cost:-0}" 'BEGIN { printf "%.4f\n", c + 0 }')
   soft=$(table_get "$state" "## Budget" "Soft budget")
   hard=$(table_get "$state" "## Budget" "Hard budget")
   ack=$(table_get "$state" "## Budget" "Soft budget acknowledged")
-  echo "spent: $spent"; echo "subagents: $sub"; echo "orchestrator: $orch"
+  echo "spent: $spent"; echo "subagents: $sub"; echo "orchestrator: $orch"; echo "cost: $cost"
   if ! is_number "$soft" || ! is_number "$hard"; then
     echo "soft: unset"; echo "hard: unset"; echo "level: unset"
     return
@@ -356,86 +431,124 @@ budget_check() {
   echo "soft: $soft"; echo "hard: $hard"; echo "level: $level"
 }
 
-# count_new KIND TRANSCRIPT SEEN_FILE SINCE: sum the requests in TRANSCRIPT that SEEN_FILE does not
-# list and that started at or after epoch SINCE, and add their ids to SEEN_FILE. KIND is session or
-# subagent (see transcript_requests).
-# Prints: tokens <TAB> duration <TAB> model <TAB> requests.
+# export_session_json SID OUTFILE: export an OpenCode session as JSON into OUTFILE.
+export_session_json() {
+  local sid="$1" out="$2"
+  if [ -n "${DEV_TEAM_EXPORT_CMD:-}" ]; then
+    "$DEV_TEAM_EXPORT_CMD" "$sid" > "$out" 2>/dev/null || return 1
+  elif command -v opencode >/dev/null 2>&1; then
+    opencode export "$sid" > "$out" 2>/dev/null </dev/null || return 1
+  else
+    return 1
+  fi
+  [ -s "$out" ] || return 1
+}
+
+# session_directory JSON_FILE: print .info.directory from an OpenCode session export, or empty.
+session_directory() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -r '.info.directory // ""' "$1" 2>/dev/null || true
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -I - "$1" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+    print((d.get("info") or {}).get("directory") or "")
+except (OSError, ValueError):
+    pass
+PY
+  else
+    die "usage needs jq or python3"
+  fi
+}
+
+# count_new JSON_FILE SEEN_FILE SINCE: sum assistant messages in an OpenCode session export that
+# SEEN_FILE does not list and that started at or after epoch SINCE, adding their ids to SEEN_FILE.
+# Prints: tokens <TAB> duration <TAB> model <TAB> requests <TAB> cost.
 count_new() {
-  touch "$3"
-  transcript_requests "$1" "$2" | awk -F'\t' -v seen="$3" -v since="${4:-0}" '
+  touch "$2"
+  session_requests "$1" | awk -F'\t' -v seen="$2" -v since="${3:-0}" \
+    -v cache_in="${DEV_TEAM_CACHE_INCLUDED_IN_INPUT:-0}" '
     BEGIN { while ((getline l < seen) > 0) done[l] = 1; close(seen) }
     !($1 in done) && $3 >= since {
       n++; model = $2
       if (t0 == "" || $3 < t0) t0 = $3
       if ($4 > t1) t1 = $4
-      tok += $5 + 1.25 * $6 + 0.1 * $7 + 5 * $8
+      inp = $5
+      if (cache_in == 1) { inp = inp - $7; if (inp < 0) inp = 0 }
+      tok += inp + 1.25 * $6 + 0.1 * $7 + 5 * ($8 + $9)
+      cost += $10
       print $1 >> seen
     }
     END {
       d = (n ? t1 - t0 : 0)
-      printf "%d\t%dm%02ds\t%s\t%d\n", tok + 0.5, int(d / 60), d % 60, (model == "" ? "?" : model), n + 0
+      printf "%d\t%dm%02ds\t%s\t%d\t%.6f\n", tok + 0.5, int(d / 60), d % 60, (model == "" ? "?" : model), n + 0, cost + 0
     }'
 }
 
 # Count the calling session's (the Orchestrator's) new requests since the run started, into one
 # usage-log row per session and the Budget's Orchestrator row. Warns once per session if it cannot.
 sync_orchestrator() {
-  local run="$1" state="$2" sid="${CLAUDE_CODE_SESSION_ID:-}" transcript="" f since result tokens model n
+  local run="$1" state="$2" sid="${DEV_TEAM_SESSION_ID:-}" exp="$TMP_DIR/orch.json" since result tokens model n cost
   [ "${DEV_TEAM_COUNT_SESSION:-1}" != 0 ] || return 0
   mkdir -p "$run/.usage"
   if [ -z "$sid" ]; then
     if [ ! -f "$run/.usage/no-session.warned" ]; then
-      echo "warning: CLAUDE_CODE_SESSION_ID is not set; the Orchestrator's own spend is not counted" >&2
+      echo "warning: DEV_TEAM_SESSION_ID is not set; the Orchestrator's own spend is not counted" >&2
       touch "$run/.usage/no-session.warned"
     fi
     return 0
   fi
   case "$sid" in *[!A-Za-z0-9_-]*) echo "warning: bad session id; Orchestrator spend not counted" >&2; return 0 ;; esac
-  # Only a session working in this project counts. A session id inherited from another Claude Code
-  # session (claude -p started from inside one) points to that session's transcript.
-  local project cwd other=""
-  project=$(project_of "$run")
-  for f in "$CFG"/projects/*/"$sid".jsonl; do
-    [ -f "$f" ] || continue
-    cwd=$(grep -m1 -o '"cwd":"[^"]*"' "$f" | sed 's/^"cwd":"//; s/"$//') || cwd=""
-    [ -d "$cwd" ] && cwd=$(cd -P "$cwd" && pwd -P)
-    case "$cwd" in
-      "$project"|"$project"/*) transcript="$f" ;;
-      *) other="$cwd" ;;
-    esac
-  done
-  if [ -z "$transcript" ]; then
+
+  if ! export_session_json "$sid" "$exp"; then
     if [ ! -f "$run/.usage/$sid.warned" ]; then
-      if [ -n "$other" ]; then
-        echo "warning: session $sid works in $other, not in $project; Orchestrator spend not counted" >&2
-      else
-        echo "warning: no transcript for session $sid under $CFG/projects; Orchestrator spend not counted" >&2
-      fi
+      echo "warning: could not export session $sid; Orchestrator spend not counted" >&2
       touch "$run/.usage/$sid.warned"
     fi
     return 0
   fi
+
+  # Only a session working in this project counts.
+  local project cwd
+  project=$(project_of "$run")
+  cwd=$(session_directory "$exp")
+  if [ -n "$cwd" ]; then
+    [ -d "$cwd" ] && cwd=$(cd -P "$cwd" && pwd -P)
+    case "$cwd" in
+      "$project"|"$project"/*) ;;
+      *)
+        if [ ! -f "$run/.usage/$sid.warned" ]; then
+          echo "warning: session $sid works in $cwd, not in $project; Orchestrator spend not counted" >&2
+          touch "$run/.usage/$sid.warned"
+        fi
+        return 0 ;;
+    esac
+  fi
+
   since=$(num_or_zero "$(cat "$run/.usage/started" 2>/dev/null || true)")
   # One seen file for all sessions: a resumed or forked session repeats the earlier message ids.
-  result=$(count_new session "$transcript" "$run/.usage/orchestrator.seen" "$since")
+  result=$(count_new "$exp" "$run/.usage/orchestrator.seen" "$since")
   tokens=$(printf '%s' "$result" | cut -f1)
   model=$(printf '%s' "$result" | cut -f3)
   n=$(printf '%s' "$result" | cut -f4)
+  cost=$(printf '%s' "$result" | cut -f5)
   [ "$n" -gt 0 ] || return 0
 
-  local short="${sid:0:8}" old row
-  old=$(log_get "$state" orchestrator "$short")
+  local old row
+  old=$(log_get "$state" orchestrator "$sid")
   if is_number "$old"; then
-    row="| $(log_row_number "$state" "$short") | $(date +%H:%M) | orchestrator | $short | own turns (session) | $model | $((old + tokens)) | — | — | session |"
-    log_set "$state" orchestrator "$short" "$row"
+    row="| $(log_row_number "$state" "$sid") | $(date +%H:%M) | orchestrator | $sid | own turns (session) | $model | $((old + tokens)) | — | — | session |"
+    log_set "$state" orchestrator "$sid" "$row"
   else
-    row="| $(( $(table_rows "$state" "## Usage log" "#") + 1 )) | $(date +%H:%M) | orchestrator | $short | own turns (session) | $model | $tokens | — | — | session |"
+    row="| $(( $(table_rows "$state" "## Usage log" "#") + 1 )) | $(date +%H:%M) | orchestrator | $sid | own turns (session) | $model | $tokens | — | — | session |"
     table_add "$state" "## Usage log" "#" "$row"
   fi
   add_spend "$state" Orchestrator "$tokens"
+  add_cost "$state" "$cost"
 }
 
-# Print the # cell of the Orchestrator's usage-log row for session SHORT.
+# Print the # cell of the Orchestrator's usage-log row for session ID.
 log_row_number() {
   awk -v id="$2" -F'|' '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
@@ -488,58 +601,98 @@ cmd_check() {
   budget_check "$state"
 }
 
-# transcript_requests KIND TRANSCRIPT: print one TSV line per API request: message id, model, first
-# epoch, last epoch, in, cache write, cache read, out. Transcripts repeat a request once per content
-# block, so group by message id.
-# KIND session: the Orchestrator's own transcript; sidechain records are skipped, so subagent work
-#   is not counted twice if a transcript holds any.
-# KIND subagent: a subagent's own transcript (.../subagents/agent-<id>.jsonl), where every record is
-#   a sidechain record, so all of them count.
-transcript_requests() {
-  case "$1" in session|subagent) ;; *) die "transcript_requests: bad kind '$1'" ;; esac
+# session_requests JSON_FILE: print one TSV line per completed/non-zero assistant message in an
+# OpenCode session export: message id, model, start epoch (s), end epoch (s), input, cache write,
+# cache read, output, reasoning, cost.
+session_requests() {
   if command -v jq >/dev/null 2>&1; then
-    jq -rs --arg kind "$1" '
-      def epoch: sub("\\.[0-9]+"; "") | sub("Z$"; "Z") | fromdateiso8601;
-      [ .[] | select(.type == "assistant" and ($kind == "subagent" or .isSidechain != true)
-                     and .message.id != null and .message.usage != null) ]
-      | group_by(.message.id)[]
-      | [ .[0].message.id,
-          (.[-1].message.model // "?"),
-          (map(.timestamp | epoch) | min),
-          (map(.timestamp | epoch) | max),
-          (.[-1].message.usage.input_tokens // 0),
-          (.[-1].message.usage.cache_creation_input_tokens // 0),
-          (.[-1].message.usage.cache_read_input_tokens // 0),
-          (map(.message.usage.output_tokens // 0) | max) ]
-      | @tsv' "$2"
+    jq -r '
+      def to_sec:
+        if . == null then 0
+        elif . > 100000000000 then (. / 1000 | floor)
+        else (. | floor) end;
+      def fmt_model($p; $m):
+        if ($m // "") == "" then "?"
+        elif ($p // "") != "" and (($m | startswith($p + "/")) | not) then "\($p)/\($m)"
+        else $m end;
+      [ (.messages // [])[]
+        | .info? // empty
+        | select(.role == "assistant" and .id != null and .tokens != null)
+        | {
+            id: .id,
+            model: fmt_model(.providerID; .modelID),
+            t0: ((.time.created // 0) | to_sec),
+            t1: ((.time.completed // .time.created // 0) | to_sec),
+            inp: (.tokens.input // 0),
+            cw: (.tokens.cache.write // 0),
+            cr: (.tokens.cache.read // 0),
+            out: (.tokens.output // 0),
+            reas: (.tokens.reasoning // 0),
+            cost: (.cost // 0)
+          }
+        | select((.inp + .cw + .cr + .out + .reas) > 0 or .cost > 0)
+      ]
+      | group_by(.id)
+      | map(.[-1])
+      | sort_by(.t0, .id)[]
+      | [ .id, .model, .t0, (if .t1 < .t0 then .t0 else .t1 end),
+          .inp, .cw, .cr, .out, .reas, .cost ]
+      | @tsv' "$1"
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -I - "$1" "$2" <<'PY'
+    python3 -I - "$1" <<'PY'
 import json, sys
-from datetime import datetime
-kind = sys.argv[1]
-reqs = {}
-order = []
-for line in open(sys.argv[2], encoding="utf-8"):
+
+def to_sec(v):
+    if v is None:
+        return 0
     try:
-        d = json.loads(line)
-    except ValueError:
+        f = float(v)
+    except (TypeError, ValueError):
+        return 0
+    return int(f // 1000) if f > 100_000_000_000 else int(f)
+
+def fmt_model(p, m):
+    if not m:
+        return "?"
+    if p and not m.startswith(p + "/"):
+        return f"{p}/{m}"
+    return m
+
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError):
+    sys.exit(0)
+
+by_id = {}
+for msg in (data.get("messages") or []):
+    info = msg.get("info") if isinstance(msg, dict) else None
+    if not isinstance(info, dict):
         continue
-    m = d.get("message") or {}
-    if d.get("type") != "assistant" or (kind != "subagent" and d.get("isSidechain")) \
-            or not m.get("id") or not m.get("usage"):
+    if info.get("role") != "assistant" or not info.get("id") or not isinstance(info.get("tokens"), dict):
         continue
-    ts = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
-    r = reqs.get(m["id"])
-    if r is None:
-        r = reqs[m["id"]] = {"t0": ts, "t1": ts, "out": 0}
-        order.append(m["id"])
-    u = m["usage"]
-    r.update(model=m.get("model") or "?", t1=max(r["t1"], ts), t0=min(r["t0"], ts),
-             inp=u.get("input_tokens") or 0, cw=u.get("cache_creation_input_tokens") or 0,
-             cr=u.get("cache_read_input_tokens") or 0, out=max(r["out"], u.get("output_tokens") or 0))
-for i in order:
-    r = reqs[i]
-    print("\t".join(str(x) for x in (i, r["model"], int(r["t0"]), int(r["t1"]), r["inp"], r["cw"], r["cr"], r["out"])))
+    tok = info["tokens"]
+    cache = tok.get("cache") if isinstance(tok.get("cache"), dict) else {}
+    inp = tok.get("input") or 0
+    cw = cache.get("write") or 0
+    cr = cache.get("read") or 0
+    out = tok.get("output") or 0
+    reas = tok.get("reasoning") or 0
+    cost = info.get("cost") or 0
+    if (inp + cw + cr + out + reas) <= 0 and cost <= 0:
+        continue
+    tm = info.get("time") if isinstance(info.get("time"), dict) else {}
+    t0 = to_sec(tm.get("created"))
+    t1 = to_sec(tm.get("completed") if tm.get("completed") is not None else tm.get("created"))
+    if t1 < t0:
+        t1 = t0
+    by_id[info["id"]] = (
+        info["id"],
+        fmt_model(info.get("providerID"), info.get("modelID")),
+        t0, t1, inp, cw, cr, out, reas, cost,
+    )
+
+for row in sorted(by_id.values(), key=lambda r: (r[2], r[0])):
+    print("\t".join(str(x) for x in row))
 PY
   else
     die "usage needs jq or python3"
@@ -547,30 +700,27 @@ PY
 }
 
 # log_agent_usage RUN STATE ID AGENT STEP ROUND STATUS DEDUPE: add a usage-log row for one agent call,
-# counted from the subagent transcript, and count the Orchestrator's new requests. With DEDUPE=1 the
+# counted from `opencode export <ID>`, and count the Orchestrator's new requests. With DEDUPE=1 the
 # row is skipped when nothing new was counted and the same agent, step and status are already logged
-# (a repeated `after`). Sets U_TOKENS, U_DURATION, U_MODEL, U_LOGGED (yes|no).
+# (a repeated `after`). Sets U_TOKENS, U_DURATION, U_MODEL, U_COST, U_LOGGED (yes|no).
 log_agent_usage() {
   local run="$1" state="$2" id="$3" agent="$4" step="$5" round="$6" status="$7" dedupe="$8"
   case "$id" in ''|*[!A-Za-z0-9_-]*) die "bad agent id: $id" ;; esac
   [ -n "$round" ] || round=0
 
-  local transcript="" f
-  for f in "$CFG"/projects/*/*/subagents/agent-"$id".jsonl; do
-    [ -f "$f" ] && transcript="$f"
-  done
-
-  U_TOKENS="?"; U_DURATION="?"; U_MODEL="?"; U_LOGGED=yes
+  local exp="$TMP_DIR/sub.json"
+  U_TOKENS="?"; U_DURATION="?"; U_MODEL="?"; U_COST="0.000000"; U_LOGGED=yes
   mkdir -p "$run/.usage"
   ensure_budget_rows "$state"
-  if [ -n "$transcript" ]; then
+  if export_session_json "$id" "$exp"; then
     local result
-    result=$(count_new subagent "$transcript" "$run/.usage/$id.seen" 0)
+    result=$(count_new "$exp" "$run/.usage/$id.seen" 0)
     U_TOKENS=$(printf '%s' "$result" | cut -f1)
     U_DURATION=$(printf '%s' "$result" | cut -f2)
     U_MODEL=$(printf '%s' "$result" | cut -f3)
+    U_COST=$(printf '%s' "$result" | cut -f5)
   else
-    echo "warning: no transcript found for agent $id under $CFG/projects; tokens not counted" >&2
+    echo "warning: could not export session $id; tokens not counted" >&2
   fi
 
   if [ "$dedupe" = 1 ] && { [ "$U_TOKENS" = 0 ] || [ "$U_TOKENS" = "?" ]; } && \
@@ -581,7 +731,10 @@ log_agent_usage() {
     n=$(( $(table_rows "$state" "## Usage log" "#") + 1 ))
     table_add "$state" "## Usage log" "#" \
       "| $n | $(date +%H:%M) | $agent | $id | $(cell "$step") | $U_MODEL | $U_TOKENS | $U_DURATION | $round | $status |"
-    is_number "$U_TOKENS" && add_spend "$state" Subagents "$U_TOKENS"
+    if is_number "$U_TOKENS"; then
+      add_spend "$state" Subagents "$U_TOKENS"
+      add_cost "$state" "$U_COST"
+    fi
   fi
   sync_orchestrator "$run" "$state"
 }
@@ -602,6 +755,7 @@ cmd_usage() {
     die "usage: usage RUN_DIR AGENT_ID AGENT STEP ROUND STATUS"
   log_agent_usage "$run" "$state" "$id" "$agent" "$step" "$round" "$status" 0
   echo "tokens: $U_TOKENS"
+  echo "cost: $(awk -v c="${U_COST:-0}" 'BEGIN { printf "%.4f\n", c + 0 }')"
   echo "duration: $U_DURATION"
   echo "model: $U_MODEL"
   budget_check "$state"
@@ -724,8 +878,8 @@ code_last_head() {
 budget_line() {
   budget_check "$1" | awk -F': ' '
     { v[$1] = $2 }
-    END { printf "spent: %s (subagents %s, orchestrator %s) · soft: %s · hard: %s · level: %s", \
-          v["spent"], v["subagents"], v["orchestrator"], v["soft"], v["hard"], v["level"] }'
+    END { printf "spent: %s (subagents %s, orchestrator %s) · cost: $%s · soft: %s · hard: %s · level: %s", \
+          v["spent"], v["subagents"], v["orchestrator"], v["cost"], v["soft"], v["hard"], v["level"] }'
 }
 
 project_of() { (cd "$1/../../.." && pwd -P); }
@@ -1120,6 +1274,7 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
   new) cmd_new "$@" ;;
   exclude) cmd_exclude "$@" ;;
+  worktree) cmd_worktree "$@" ;;
   files) cmd_files "$@" ;;
   active) cmd_active "$@" ;;
   budget) cmd_budget "$@" ;;

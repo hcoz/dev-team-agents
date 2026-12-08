@@ -76,8 +76,8 @@ Caps: 3 rounds per task, 8 per run.
 
 ## Usage log
 
-<!-- One row per agent call, plus one "orchestrator" row per Orchestrator session (keyed by the session ID's
-     first 8 characters), which run-state.sh updates in place as the run goes on. -->
+<!-- One row per agent call, plus one "orchestrator" row per Orchestrator session (keyed by session ID),
+     which run-state.sh updates in place as the run goes on. -->
 
 | # | Time | Agent | Agent ID | Step | Model | Tokens | Duration | Rework round | Status |
 |---|---|---|---|---|---|---|---|---|---|
