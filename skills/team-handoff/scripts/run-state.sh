@@ -1033,7 +1033,7 @@ cmd_after() {
     case "$agent-$status" in
       developer-DONE) [ -n "$task" ] && changed=$(task_status "$run" "$task" in-test) && tasks="$task in-test" ;;
       developer-BLOCKED) [ -n "$task" ] && changed=$(task_status "$run" "$task" blocked) && tasks="$task blocked" ;;
-      tester-DONE) changed=$(task_status "$run" - done in-test); [ -n "$changed" ] && tasks="$changed done" ;;
+      tester-DONE) changed=$(task_status "$run" - "done" in-test); [ -n "$changed" ] && tasks="$changed done" ;;
     esac
   fi
   [ -n "$tasks" ] && tasks=" · task: $tasks"

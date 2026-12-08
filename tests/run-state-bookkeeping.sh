@@ -175,7 +175,7 @@ check "tester keeps the developer ID" "$DEV" "$(cellof "$STATE" "## Code" T1 2)"
 check "tester tokens" 30 "$(f1 tokens "$out")"
 check "spent" 180 "$(cellof "$STATE" "## Budget" "Spent so far" 2)"
 check "cost accumulated" 0.0040 "$(cellof "$STATE" "## Budget" "Cost (USD)" 2)"
-check "tester DONE sets in-test tasks to done" done "$(taskst T1)"
+check "tester DONE sets in-test tasks to done" "done" "$(taskst T1)"
 check "tester DONE leaves todo tasks" todo "$(taskst T2)"
 mkdir -p "$TMP/other" && (cd "$TMP/other" && git init -q && echo x > x && git add x && gitq commit -q -m x)
 out=$(rs after "$RUN" "$TESTER" tester "targeted T9" 0 DONE --worktree "$TMP/other"); rc=$?

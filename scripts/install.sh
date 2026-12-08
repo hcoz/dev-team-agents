@@ -33,7 +33,7 @@ PRESETS_FILE="$REPO/config/models.presets.json"
 STAMP=$(date +%Y%m%d-%H%M%S)
 BACKUP_DIR="$CFG/dev-team-backups/$STAMP"
 
-MODE=link; MODELS_SPEC=""; LIST_PRESETS=0; DRY=0
+MODE="link"; MODELS_SPEC=""; LIST_PRESETS=0; DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --copy) MODE=copy ;;
@@ -312,8 +312,8 @@ backup() {
 USED=""
 place() { # place ACTUAL_SRC TARGET ITEM_MODE; sets USED to link or copy
   if [ "$3" = link ]; then
-    if [ "$DRY" = 1 ]; then say "  would: ln -s $1 $2"; USED=link; return; fi
-    if ln -s "$1" "$2" 2>/dev/null; then USED=link; return; fi
+    if [ "$DRY" = 1 ]; then say "  would: ln -s $1 $2"; USED="link"; return; fi
+    if ln -s "$1" "$2" 2>/dev/null; then USED="link"; return; fi
     warn "symlink failed for $2; copying instead"
   fi
   run cp -R -p "$1" "$2"
