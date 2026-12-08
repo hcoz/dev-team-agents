@@ -975,7 +975,7 @@ cmd_after() {
   log_agent_usage "$run" "$state" "$id" "$agent" "$step" "$round" "$status" 1
   header_set "$state" "Current step" "$(cell "$step") · $agent $id $status"
 
-  local rc=0 runbase
+  local rc=0
   if [ -n "$wt" ]; then
     if [ -n "$reported" ] && [ "$reported" != "$head" ] && [ "${head#"$reported"}" = "$head" ]; then
       code="head-mismatch (reported $reported, worktree $head; row not written)"; rc=4
@@ -1004,7 +1004,8 @@ cmd_after() {
         base="$expected"
       fi
       if [ "$rc" = 0 ]; then
-        local row="| $(cell "$task") | $id | $wt | $(cell "$branch") | $base | $head |"
+        local row
+        row="| $(cell "$task") | $id | $wt | $(cell "$branch") | $base | $head |"
         if [ -n "$(row_get "$state" "## Code" 3 "$wt" 3)" ]; then row_put "$state" "## Code" 3 "$wt" "$row"
         else table_add "$state" "## Code" "Task" "$row"; fi
         code="$task head ${head:0:7}$note"
@@ -1062,7 +1063,7 @@ set_doc_status() {
 }
 
 cmd_gate() {
-  local run="${1:-}" gate="${2:-}" result="${3:-}" notes="${4:-}" state today rows key docs="" doc
+  local run="${1:-}" gate="${2:-}" result="${3:-}" notes="${4:-}" state today rows key docs=""
   state=$(state_of "$run")
   case "$gate" in 0|1|2|3|1+2|plan) ;; *) die "usage: gate RUN_DIR 0|1|2|3|1+2|plan waiting|approved|changed|changes-requested|aborted|n/a [NOTES]" ;; esac
   case "$result" in waiting|approved|changed|changes-requested|aborted|n/a) ;;
@@ -1213,6 +1214,7 @@ cmd_profile_results() {
   ' "$report" "$profile" > "$tmp" 2> "$tmp.n" && mv "$tmp" "$profile"
   out=$(cat "$tmp.n"); rm -f "$tmp.n"
   local status=""
+  # shellcheck disable=SC2086
   set -- $out
   if [ "$flag" = --verified ] && [ "${2:-0}" -gt 0 ]; then
     status=" · profile status: unchanged (a command failed)"

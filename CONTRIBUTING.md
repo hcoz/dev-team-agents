@@ -32,7 +32,13 @@ tests/run-state-bookkeeping.sh
 tests/install-roundtrip.sh
 ```
 
-- Run the full suite above before opening a PR (CI runs the same checks on Ubuntu and macOS).
+- Optionally enable the repo's zero-dependency pre-commit hook (runs `bash -n`, `shellcheck` if installed, `lint-prompts.py`, and `guard.test.mjs` in under a second):
+
+  ```sh
+  git config core.hooksPath .githooks
+  ```
+
+- Run the full suite above before opening a PR (CI runs the same checks plus ShellCheck and a plugin runtime load test on Ubuntu and macOS).
 - If you changed behaviour, update the README section that describes it.
 
 ## Licence

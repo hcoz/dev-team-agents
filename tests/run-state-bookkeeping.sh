@@ -135,7 +135,7 @@ out2=$(rs worktree "$PROJECT" T1)
 check "worktree repeat reuses path" "$WT" "$(kv worktree "$out2")"
 check "worktree repeat reuses branch" dev-team/t1 "$(kv branch "$out2")"
 # Invalid START_FROM fails with exit 2.
-out_bad=$(rs worktree "$PROJECT" bad-start not-a-commit 2>&1); rc=$?
+rs worktree "$PROJECT" bad-start not-a-commit >/dev/null 2>&1; rc=$?
 check "worktree rejects invalid START_FROM" 2 "$rc"
 
 (cd "$WT" && echo two >> a.txt && gitq commit -q -am t1)

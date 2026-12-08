@@ -92,7 +92,7 @@ mv "$PROJECT/.team/project-profile.md.tmp" "$PROJECT/.team/project-profile.md"
 
 echo "Running headless Orchestrator turn with $MODEL..."
 (
-  cd "$PROJECT"
+  cd "$PROJECT" || exit 1
   OPENCODE_CONFIG_DIR="$CFG" \
   DEV_TEAM_HOME="$CFG/dev-team" \
   DEV_TEAM_HOOK_LOG="$HOOK_LOG" \
@@ -108,7 +108,10 @@ check() {
   else echo "  FAIL $1: expected '$2', got '$3'"; FAILS=$((FAILS + 1)); fi
 }
 
-STATE=$(ls "$PROJECT"/.team/runs/*/state.md 2>/dev/null | head -n 1 || true)
+STATE=""
+for f in "$PROJECT"/.team/runs/*/state.md; do
+  if [ -f "$f" ]; then STATE="$f"; break; fi
+done
 check "run folder and state.md created" yes "$([ -n "$STATE" ] && [ -f "$STATE" ] && echo yes || echo no)"
 check "guard plugin logged tool calls" yes "$([ -s "$HOOK_LOG" ] && echo yes || echo no)"
 if [ -n "$STATE" ] && [ -f "$STATE" ]; then
