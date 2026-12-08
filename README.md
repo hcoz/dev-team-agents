@@ -95,7 +95,7 @@ These principles shape every agent prompt, guard rule and script in this repo.
 - **[OpenCode](https://opencode.ai)** (free, open-source CLI/TUI; supports v2.x and v1.19+).
 - At least one configured model provider in OpenCode (an API key for Gemini, DeepSeek, OpenRouter/Kimi/MiniMax, OpenAI, Anthropic, etc., or a free local model via [Ollama](https://ollama.com)).
 - `git`, and `jq` or `python3` (used by `run-state.sh` and model preset resolution).
-- macOS or Linux with bash 3.2 or later.
+- macOS, Linux, or Windows via [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) (bash 3.2 or later). Native Windows (PowerShell, CMD, or Git Bash) is not supported yet: install OpenCode and run `scripts/install.sh` inside a WSL2 Linux distribution, keeping projects on the Linux filesystem (e.g. `~/projects/`) rather than `/mnt/c` for faster git and worktree operations.
 
 ## Install
 
@@ -389,6 +389,7 @@ Set these as environment variables in your shell profile or OpenCode environment
 ## Known limitations
 
 - **One agent at a time.** The Orchestrator runs subagents sequentially, not in parallel.
+- **No native Windows support yet.** The installer, bookkeeping scripts (`run-state.sh`, `stack-scan.sh`), and guard plugin assume a POSIX environment. On Windows, use [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install).
 - **Model capability variance.** Smaller or weaker models may occasionally drop formatting or need an extra rework round; the Orchestrator tolerates wrapped status lines and retries once on missing status lines, and `tests/model-smoke.sh` lets you check any model before a full run.
 - **`websearch` requires `OPENCODE_ENABLE_EXA=1`.** Without it, the Architect relies on `webfetch` against official release URLs or asks the owner.
 
