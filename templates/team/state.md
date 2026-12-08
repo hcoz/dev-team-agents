@@ -60,17 +60,18 @@ Caps: 3 rounds per task, 8 per run.
 
 ## Budget
 
-<!-- Written by run-state.sh. Tokens are input-token equivalents, summed from the subagent transcripts and
-     the Orchestrator's own session transcript(s): input + 1.25 × cache writes + 0.1 × cache reads + 5 × output.
-     Roughly proportional to cost on one model. Spent so far = Subagents + Orchestrator; the budgets apply to it. -->
+<!-- Written by run-state.sh. Tokens are weighted input-token equivalents from OpenCode session exports
+     (non-cached input + 1.25 × cache writes + 0.1 × cache reads + 5 × (output + reasoning)).
+     Spent so far = Subagents + Orchestrator; the budgets apply to it. Cost (USD) is tracked when reported. -->
 
 | | Tokens |
 |---|---|
-| Soft budget | <from profile, settings or defaults> |
-| Hard budget | <from profile, settings or defaults> |
+| Soft budget | <from profile, env or defaults> |
+| Hard budget | <from profile, env or defaults> |
 | Spent so far | 0 |
 | Subagents | 0 |
 | Orchestrator | 0 |
+| Cost (USD) | 0.0000 |
 | Soft budget acknowledged | no |
 
 ## Usage log
@@ -92,5 +93,5 @@ Caps: 3 rounds per task, 8 per run.
 
 <!-- Collected from the Learnings section of each agent reply; classified at the retro. -->
 
-| # | From | Learning | Class (project · general · drop) |
+| # | From | Learning | Class (project · stack · general · drop) |
 |---|---|---|---|
