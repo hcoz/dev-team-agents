@@ -18,18 +18,24 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - name: Syntax check scripts
         run: |
-          for f in scripts/*.sh hooks/*.sh tests/*.sh skills/*/scripts/*.sh; do
+          for f in scripts/*.sh tests/*.sh skills/*/scripts/*.sh; do
             echo "bash -n $f"
             bash -n "$f"
           done
-      - name: Token counting test
+      - name: Prompt, preset and hygiene linter
+        run: python3 tests/lint-prompts.py
+      - name: Guard engine tests
+        run: node --test tests/guard.test.mjs
+      - name: Stack scan test
+        run: tests/stack-scan.sh
+      - name: Token and cost counting test
         run: tests/run-state-tokens.sh
       - name: State bookkeeping test
         run: tests/run-state-bookkeeping.sh
-      - name: Installer dry run
-        run: |
-          mkdir -p "$HOME/.claude"
-          scripts/install.sh --dry-run
-          scripts/uninstall.sh --dry-run
+      - name: Installer and uninstaller round-trip test
+        run: tests/install-roundtrip.sh

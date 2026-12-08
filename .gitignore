@@ -6,11 +6,9 @@ Thumbs.db
 *.swp
 *~
 
-# Local Claude Code settings (never commit)
-.claude/settings.local.json
-
-# Per-run team state, if the team is ever run on this repo itself
+# Per-run team state and worktrees, if the team is ever run on this repo itself
 .team/runs/
+.team/worktrees/
 
 # Backups and scratch output from install/uninstall or manual testing
 *.bak
