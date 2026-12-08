@@ -7,11 +7,15 @@ import { pathToFileURL } from "node:url"
 
 export const DevTeamGuard = async (ctx) => {
   const localLib = new URL("../lib/guards.mjs", import.meta.url)
+  const cfgLib = new URL("../dev-team/lib/guards.mjs", import.meta.url)
   const xdg = process.env.XDG_CONFIG_HOME || join(homedir(), ".config")
-  const home = process.env.DEV_TEAM_HOME || join(xdg, "opencode", "dev-team")
+  const cfgDir = process.env.OPENCODE_CONFIG_DIR || join(xdg, "opencode")
+  const home = process.env.DEV_TEAM_HOME || join(cfgDir, "dev-team")
   const modUrl = existsSync(localLib)
     ? localLib.href
-    : pathToFileURL(join(home, "lib", "guards.mjs")).href
+    : existsSync(cfgLib)
+      ? cfgLib.href
+      : pathToFileURL(join(home, "lib", "guards.mjs")).href
   const { createGuardHooks } = await import(modUrl)
   return createGuardHooks(ctx)
 }

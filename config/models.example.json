@@ -1,0 +1,8 @@
+{
+  "default": "google/gemini-2.5-flash",
+  "architect": "google/gemini-2.5-pro",
+  "developer": "deepseek/deepseek-chat",
+  "tester": "google/gemini-2.5-flash",
+  "ba": "google/gemini-2.5-flash",
+  "orchestrator": "google/gemini-2.5-flash"
+}
