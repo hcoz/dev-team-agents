@@ -375,5 +375,6 @@ say "  mode: $MODE · models: $models_summary"
 say "  new or replaced: $installed · unchanged: $unchanged · backed up: $backed_up"
 [ "$backed_up" -gt 0 ] && say "  backups: $BACKUP_DIR"
 say ""
-say "Next: cd into a project and run:  opencode --agent orchestrator"
+say "Next: cd into a project and run:  opencode mini --agent orchestrator"
+say "      (or start 'opencode' and switch to the orchestrator agent with Tab)"
 exit 0

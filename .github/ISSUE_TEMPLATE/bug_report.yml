@@ -39,7 +39,7 @@ body:
     id: runtime
     attributes:
       label: OpenCode version, model/provider, and OS
-      placeholder: "OpenCode 1.19.6, google/gemini-2.5-pro, macOS 15 / Ubuntu 24.04"
+      placeholder: "OpenCode 2.4.5, google/gemini-2.5-pro, macOS 15 / Ubuntu 24.04"
     validations:
       required: true
   - type: dropdown
@@ -47,7 +47,7 @@ body:
     attributes:
       label: Session type
       options:
-        - Interactive (opencode --agent orchestrator)
+        - Interactive (opencode / opencode mini --agent orchestrator)
         - Headless (opencode run --agent orchestrator)
     validations:
       required: true

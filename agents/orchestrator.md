@@ -1,5 +1,5 @@
 ---
-description: Dev-team Orchestrator. Run it as the primary agent (`opencode --agent orchestrator` or `opencode run --agent orchestrator "<request>"`) in a project directory. It turns a rough request into approved, tested, merged work through ba, architect, developer and tester subagents and explicit owner gates.
+description: Dev-team Orchestrator. Run it as the primary agent (`opencode mini --agent orchestrator`, `opencode` then switch agent with Tab, or `opencode run --agent orchestrator "<request>"`) in a project directory. It turns a rough request into approved, tested, merged work through ba, architect, developer and tester subagents and explicit owner gates.
 mode: primary
 permission:
   question: allow

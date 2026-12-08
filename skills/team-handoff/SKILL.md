@@ -103,7 +103,7 @@ Do not paste file contents, diffs or logs into the reply.
 ## 7. Run state and usage
 
 - Only the Orchestrator writes `state.md`, and `scripts/run-state.sh` (in this skill's folder) owns its tables and fields: run folders, worktrees, budgets, usage rows, rework caps, *Request*, *Mode*, *Size*, *Milestone*, *Current step*, *Status*, and the *Code*, *Gates*, *Owner decisions* and *Candidate learnings* rows (`new`, `worktree`, `budget`, `prep`, `after`, `gate`, `mark`, `decision`, `learn`). It also moves task statuses in `tasks.md` and copies the Tester's command results into the profile (`profile-results`). The Orchestrator edits only the S-run *Scope note* by hand.
-- After every agent call, `run-state.sh after` reads usage from `opencode export <agent-id>` and adds a usage-log row (agent, agent ID, step, model, tokens, duration, rework round, status).
+- After every agent call, `run-state.sh after` reads usage from `opencode session export <agent-id>` and adds a usage-log row (agent, agent ID, step, model, tokens, duration, rework round, status).
 - **All spend counts, the Orchestrator's own included.** `budget`, `usage`, `check` and `ack-soft` also count the Orchestrator session's new requests since the run started (from `DEV_TEAM_SESSION_ID`, set by the guard plugin's `shell.env` hook) into one `orchestrator` row per session. The budgets apply to *Spent so far* = *Subagents* + *Orchestrator*.
 - Before each call the Orchestrator runs `run-state.sh prep`, which checks the budget, and acts on its `level:`.
 - When a run resumes, `state.md` is the source of truth for the current step, gate results, counters and worktree. `run-state.sh status` prints it in brief.

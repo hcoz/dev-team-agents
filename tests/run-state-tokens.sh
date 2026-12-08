@@ -3,7 +3,7 @@
 #
 #   tests/run-state-tokens.sh
 #
-# Uses a mock DEV_TEAM_EXPORT_CMD serving OpenCode `opencode export <id>` JSON fixtures and checks:
+# Uses a mock DEV_TEAM_EXPORT_CMD serving OpenCode `opencode session export <id>` JSON fixtures and checks:
 #   - subagent token weighting (input + 1.25*cache_write + 0.1*cache_read + 5*(output + reasoning));
 #   - USD cost accumulation across subagents and the Orchestrator;
 #   - providerID/modelID formatting (without duplicating a provider prefix);

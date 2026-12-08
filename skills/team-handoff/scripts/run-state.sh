@@ -20,7 +20,7 @@
 #                                                 DEV_TEAM_BUDGET_<SIZE>_SOFT|HARD, else built-in defaults.
 #   run-state.sh usage RUN_DIR AGENT_ID AGENT STEP ROUND STATUS
 #                                                 Add a usage-log row for one finished agent call, from
-#                                                 `opencode export <AGENT_ID>`; then print the budget check.
+#                                                 `opencode session export <AGENT_ID>`; then print the budget check.
 #   run-state.sh check RUN_DIR                    Print the budget check.
 #
 # The Orchestrator's own spend is counted too. Every budget, usage, check and ack-soft call adds the
@@ -28,7 +28,7 @@
 # the run started, to one usage-log row per session. A session exported from another directory is
 # not counted. Set DEV_TEAM_COUNT_SESSION=0 to skip this (e.g. when running the script by hand).
 # Set DEV_TEAM_CACHE_INCLUDED_IN_INPUT=1 if a provider includes cache.read in tokens.input.
-# Set DEV_TEAM_EXPORT_CMD=/path/to/cmd to override `opencode export` (used by tests).
+# Set DEV_TEAM_EXPORT_CMD=/path/to/cmd to override `opencode session export` (used by tests).
 #   run-state.sh ack-soft RUN_DIR                 Record that the owner chose to continue past the soft budget.
 #   run-state.sh rework RUN_DIR TASK [--force]    Start a rework round for TASK if both caps allow it; the
 #                                                 task's Status in tasks.md becomes rework.
@@ -432,12 +432,15 @@ budget_check() {
 }
 
 # export_session_json SID OUTFILE: export an OpenCode session as JSON into OUTFILE.
+# Supports OpenCode v2 (`opencode session export`) with fallback to v1 (`opencode export`).
 export_session_json() {
   local sid="$1" out="$2"
   if [ -n "${DEV_TEAM_EXPORT_CMD:-}" ]; then
     "$DEV_TEAM_EXPORT_CMD" "$sid" > "$out" 2>/dev/null || return 1
   elif command -v opencode >/dev/null 2>&1; then
-    opencode export "$sid" > "$out" 2>/dev/null </dev/null || return 1
+    opencode session export "$sid" > "$out" 2>/dev/null </dev/null \
+      || opencode export "$sid" > "$out" 2>/dev/null </dev/null \
+      || return 1
   else
     return 1
   fi
@@ -700,7 +703,7 @@ PY
 }
 
 # log_agent_usage RUN STATE ID AGENT STEP ROUND STATUS DEDUPE: add a usage-log row for one agent call,
-# counted from `opencode export <ID>`, and count the Orchestrator's new requests. With DEDUPE=1 the
+# counted from `opencode session export <ID>`, and count the Orchestrator's new requests. With DEDUPE=1 the
 # row is skipped when nothing new was counted and the same agent, step and status are already logged
 # (a repeated `after`). Sets U_TOKENS, U_DURATION, U_MODEL, U_COST, U_LOGGED (yes|no).
 log_agent_usage() {

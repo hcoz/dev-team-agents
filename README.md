@@ -54,7 +54,7 @@ Both modes produce the same file, `.team/project-profile.md`. After the first ru
 ## How it works
 
 ```
-You ──► Orchestrator (main session: opencode --agent orchestrator)
+You ──► Orchestrator (main session: opencode mini --agent orchestrator, or opencode + Tab)
            │  detects the mode, sizes the request, keeps the run state, asks you at gates
            ├─► architect · discover     → project-profile.md        (brownfield, first run)
            ├─► ba                       → requirements.md           (L runs)
@@ -92,7 +92,7 @@ These principles shape every agent prompt, guard rule and script in this repo.
 
 ## Requirements
 
-- **[OpenCode](https://opencode.ai)** (free, open-source CLI/TUI; tested with v1.19+).
+- **[OpenCode](https://opencode.ai)** (free, open-source CLI/TUI; supports v2.x and v1.19+).
 - At least one configured model provider in OpenCode (an API key for Gemini, DeepSeek, OpenRouter/Kimi/MiniMax, OpenAI, Anthropic, etc., or a free local model via [Ollama](https://ollama.com)).
 - `git`, and `jq` or `python3` (used by `run-state.sh` and model preset resolution).
 - macOS or Linux with bash 3.2 or later.
@@ -172,7 +172,8 @@ tests/model-smoke.sh --model google/gemini-2.5-flash
 
 ```sh
 mkdir clinic-booking && cd clinic-booking
-opencode --agent orchestrator
+opencode mini --agent orchestrator
+# (or start full TUI with `opencode` and press Tab to switch to `orchestrator`)
 ```
 
 Then type your request, e.g. *"Build a local todo app"* (Greenfield M) or *"Build a booking app for a small clinic with staff accounts and email reminders"* (Greenfield L).
@@ -195,7 +196,8 @@ Then type your request, e.g. *"Build a local todo app"* (Greenfield M) or *"Buil
 
 ```sh
 cd ~/code/my-existing-app      # a git repo, on its default branch, nothing uncommitted
-opencode --agent orchestrator
+opencode mini --agent orchestrator
+# (or start full TUI with `opencode` and press Tab to switch to `orchestrator`)
 ```
 
 Then type your request, e.g. *"Add rate limiting to the login endpoint."*
@@ -328,7 +330,7 @@ The team learns at three levels:
 
 ## Cost and budgets
 
-Every subagent call and the Orchestrator's own session are measured via `opencode export <session-id>` and logged in `state.md`. Figures are **weighted input-token equivalents**:
+Every subagent call and the Orchestrator's own session are measured via `opencode session export <session-id>` (falling back to `opencode export` on v1) and logged in `state.md`. Figures are **weighted input-token equivalents**:
 
 `non-cached input + 1.25 × cache writes + 0.1 × cache reads + 5 × (output + reasoning)`
 
@@ -379,7 +381,7 @@ Set these as environment variables in your shell profile or OpenCode environment
 
 ## Resume, abort and rework
 
-- **Resume.** All state is on disk. If a session ends mid-run (closed terminal, rate limit, crash), run `opencode --agent orchestrator` in the same project directory. It lists unfinished runs and offers to resume from `state.md`.
+- **Resume.** All state is on disk. If a session ends mid-run (closed terminal, rate limit, crash), run `opencode mini --agent orchestrator` (or `opencode` and switch to `orchestrator`) in the same project directory. It lists unfinished runs and offers to resume from `state.md`.
 - **Abort.** Choose *Abort* at any gate. The run is marked `aborted`, and its branches and worktrees are kept for inspection.
 - **Rework caps.** After 3 rounds on one task, or 8 in one run, the Orchestrator asks you: allow more rounds, cut scope, or abort.
 - **Disputed findings.** When the Developer disputes a Tester finding, the Orchestrator decides if the acceptance criteria settle it; otherwise it asks you.
@@ -397,7 +399,7 @@ Set these as environment variables in your shell profile or OpenCode environment
 | `opencode` ignores the team's roles or guards | Passed `--pure`, or resumed with `-s <id>` without `--agent orchestrator` | Always pass `--agent orchestrator` and never pass `--pure` |
 | An agent says `dev-team-guard` blocked a call | The call was outside the role's scope | Usually intended; the agent changes course or reports `BLOCKED`. For a false positive, set `DEV_TEAM_HOOK_LOG=/tmp/dev-team-guard.jsonl`, reproduce, and open an issue |
 | The Orchestrator asks to fix the checkout first | Uncommitted changes outside `.team/`, or not on the default branch | Commit or stash your changes and check out the default branch |
-| A run stopped half-way | Session ended or a budget was hit | Start `opencode --agent orchestrator` again and resume |
+| A run stopped half-way | Session ended or a budget was hit | Start `opencode mini --agent orchestrator` (or `opencode` + Tab) again and resume |
 | Spend shows `?` or no `orchestrator` row | `opencode` not on `PATH` inside subshells, or `dev-team-guard` not loaded | Ensure `opencode` is on `PATH` and `~/.config/opencode/plugins/dev-team-guard.ts` is installed |
 | Token counts look too high on cached prompts | Provider includes `cache.read` in `tokens.input` | Set `DEV_TEAM_CACHE_INCLUDED_IN_INPUT=1` |
 
